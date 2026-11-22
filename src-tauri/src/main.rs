@@ -67,10 +67,16 @@ fn main() {
             // shell's own AppBar placement pass lifts off its edge.
             #[cfg(windows)]
             {
+                // Tauri and the webview's document-title sync can put the window
+                // style and title back, so the modules are guarded on a short tick.
+                let chrome = app.handle().clone();
+                std::thread::spawn(move || loop {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    commands::enforce_module_chrome(&chrome);
+                });
                 let handle = app.handle().clone();
                 std::thread::spawn(move || loop {
                     std::thread::sleep(std::time::Duration::from_millis(200));
-                    commands::enforce_module_chrome(&handle);
                     commands::enforce_edge_geometry(&handle);
                 });
             }
@@ -311,8 +317,8 @@ pub fn open_external(target: &str) -> std::io::Result<()> {
 /// here races that restore and used to pull clock/todo/notch back to their
 /// startup coordinates after a restart.
 fn position_windows(app: &tauri::App) -> tauri::Result<()> {
-    // Module windows are decoration-free, but Windows can still paint a caption
-    // plaque over them; strip the caption style once at startup.
+    // Module windows are turned into real popups once they exist, which is what
+    // keeps Windows from drawing a caption plaque over them.
     for (label, window) in app.webview_windows() {
         if label != "settings" {
             commands::strip_caption(&window);
