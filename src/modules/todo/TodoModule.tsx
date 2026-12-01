@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { isOverdue, useTodo, type Priority, type Task } from "../../store/todo";
-import { moduleBackground, useModuleWindow, useSettings } from "../../store/settings";
+import { moduleBackground, moduleFontStyle, useModuleWindow, useSettings } from "../../store/settings";
 import { dragHandle } from "../../lib/drag";
 import { useHitRegion } from "../../lib/hitRegion";
 
@@ -20,6 +20,7 @@ export function TodoModule() {
   const defaultPriority = useSettings((s) => s.settings.todo.defaultPriority);
   const draggable = useSettings((s) => s.settings.todo.win.draggable);
   const bgTransparency = useSettings((s) => s.settings.todo.bgTransparency);
+  const font = useSettings((s) => s.settings.todo.font);
 
   // `user-select: none` stops a selection from starting on the card, but a drag
   // that begins in the search field can still run into the list, and pressing
@@ -85,7 +86,7 @@ export function TodoModule() {
   return (
     <div
       className="todo-root"
-      style={moduleBackground(bgTransparency)}
+      style={{ ...moduleBackground(bgTransparency), ...moduleFontStyle(font) }}
       onPointerDown={clearSelection}
       onPointerUp={clearSelection}
     >

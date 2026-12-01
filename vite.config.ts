@@ -15,6 +15,7 @@ export default defineConfig({
         notch: "notch.html",
         clock: "clock.html",
         todo: "todo.html",
+        lyrics: "lyrics.html",
         statusbar: "statusbar.html",
         edgelight: "edgelight.html",
       },

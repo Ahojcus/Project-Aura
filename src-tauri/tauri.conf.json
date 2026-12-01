@@ -32,6 +32,7 @@
       {
         "label": "wallpaper",
         "url": "wallpaper.html",
+        "title": "",
         "visible": false,
         "decorations": false,
         "transparent": true,
@@ -46,6 +47,7 @@
       {
         "label": "notch",
         "url": "notch.html",
+        "title": "",
         "visible": false,
         "decorations": false,
         "transparent": true,
@@ -61,6 +63,7 @@
       {
         "label": "clock",
         "url": "clock.html",
+        "title": "",
         "visible": false,
         "decorations": false,
         "transparent": true,
@@ -76,6 +79,7 @@
       {
         "label": "todo",
         "url": "todo.html",
+        "title": "",
         "visible": false,
         "decorations": false,
         "transparent": true,
@@ -91,6 +95,7 @@
       {
         "label": "statusbar",
         "url": "statusbar.html",
+        "title": "",
         "visible": false,
         "decorations": false,
         "transparent": true,
@@ -104,8 +109,25 @@
         "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling --disable-backgrounding-occluded-windows"
       },
       {
+        "label": "lyrics",
+        "url": "lyrics.html",
+        "title": "",
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "focus": false,
+        "alwaysOnTop": true,
+        "width": 560,
+        "height": 220,
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling --disable-backgrounding-occluded-windows"
+      },
+      {
         "label": "edgelight",
         "url": "edgelight.html",
+        "title": "",
         "visible": false,
         "decorations": false,
         "transparent": true,

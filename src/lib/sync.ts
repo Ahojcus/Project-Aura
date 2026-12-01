@@ -37,6 +37,8 @@ const MODULE_REVEAL_STEP_MS = 220;
 const STARTUP_READY_TIMEOUT_MS = 10_000;
 /** Recover a page that started before the coordinator began listening. */
 const STARTUP_PROBE_MS = 250;
+/** A missed reveal event must not leave a module window permanently blank. */
+const STARTUP_REVEAL_FALLBACK_MS = 15_000;
 
 function sleep(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -78,7 +80,18 @@ async function waitForStartupSettle() {
  */
 async function revealModulesAtStartup(settings: Settings) {
   if (!hasTauri()) return;
-  const order = [...new Set(settings.moduleOrder.filter((key) => settings.modules[key]))];
+  // A settings file written before a module existed carries an order without
+  // it, so enabled modules missing from the saved order are appended: otherwise
+  // a newly added module would never be revealed at startup.
+  const enabledKeys = (Object.keys(settings.modules) as ModuleKey[]).filter(
+    (key) => settings.modules[key],
+  );
+  const order = [
+    ...new Set([
+      ...settings.moduleOrder.filter((key) => settings.modules[key]),
+      ...enabledKeys,
+    ]),
+  ];
   if (order.length === 0) return;
 
   const { listen, emit } = await import("@tauri-apps/api/event");
@@ -89,12 +102,10 @@ async function revealModulesAtStartup(settings: Settings) {
     const label = payload.label as ModuleKey;
     if (!order.includes(label)) return;
     ready.add(label);
-    // A page can finish booting after its one-shot reveal has already gone
-    // out. Answer it for the lifetime of the window rather than exposing a
-    // mounted-but-empty page behind a visible native window.
-    if (revealed.has(label)) {
-      void emit("aura:module-reveal", { label });
-    }
+    // Answer every announcement, not just pages whose reveal already went out:
+    // a window created after the reveal pass would otherwise wait for an event
+    // that never comes and stay blank. Re-sending is harmless once mounted.
+    void emit("aura:module-reveal", { label });
   });
   // Do not measure or reveal modules until the native shell has told us the
   // monitors and their DPI scale are final.
@@ -112,7 +123,8 @@ async function revealModulesAtStartup(settings: Settings) {
     const key = order[index];
     const current = useSettings.getState().settings;
     const cloakedOverlay =
-      current.notch.cloakActive && (key === "clock" || key === "todo" || key === "statusbar");
+      current.notch.cloakActive &&
+      (key === "clock" || key === "todo" || key === "statusbar" || key === "lyrics");
     // The wallpaper is embedded into Explorer by its own page only after the
     // video surface has mounted. Showing it from here first leaves a black
     // backdrop, so its reveal event is its startup signal instead.
@@ -157,7 +169,11 @@ async function waitForStartupReveal() {
     });
     void emit("aura:module-ready", { label: LABEL }).catch(() => {});
 
-    await revealed;
+    // The reveal event is fire-and-forget: if it is lost (a late page, a
+    // coordinator that stopped early) the module would stay unmounted with a
+    // blank native window forever. Render after the timeout instead; showing
+    // the window is still owned by the coordinator / backend.
+    await Promise.race([revealed, sleep(STARTUP_REVEAL_FALLBACK_MS)]);
     unlistenReveal();
     unlistenProbe();
   } catch {
@@ -215,7 +231,10 @@ export async function setupSettingsSync(moduleKey?: ModuleKey) {
         useSettings.getState().applyRemote(payload.settings);
         const cloaked =
           payload.settings.notch.cloakActive &&
-          (moduleKey === "clock" || moduleKey === "todo" || moduleKey === "statusbar");
+          (moduleKey === "clock" ||
+            moduleKey === "todo" ||
+            moduleKey === "statusbar" ||
+            moduleKey === "lyrics");
         if (
           moduleKey &&
           !isExtra &&
@@ -236,7 +255,10 @@ export async function setupSettingsSync(moduleKey?: ModuleKey) {
         const settings = useSettings.getState().settings;
         const cloaked =
           settings.notch.cloakActive &&
-          (moduleKey === "clock" || moduleKey === "todo" || moduleKey === "statusbar");
+          (moduleKey === "clock" ||
+            moduleKey === "todo" ||
+            moduleKey === "statusbar" ||
+            moduleKey === "lyrics");
         if (moduleKey && !isExtra && settings.modules[moduleKey] && !cloaked) {
           void safeInvoke("set_module_visible", {
             label: LABEL,

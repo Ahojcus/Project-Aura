@@ -39,13 +39,13 @@ export function getWindowLabel(): string {
 /** Module key this renderer serves; per-display duplicates map to their base. */
 export function getLabel(): string {
   const base = getWindowLabel().split("_")[0];
-  if (["wallpaper", "notch", "clock", "todo", "statusbar"].includes(base)) return base;
+  if (["wallpaper", "notch", "clock", "todo", "statusbar", "lyrics"].includes(base)) return base;
   return "settings";
 }
 
 /** Display origin encoded in a per-display duplicate window label. */
 export function windowMonitor(label = getWindowLabel()): { x: number; y: number } | null {
-  const match = /^(?:wallpaper|notch|clock|todo|statusbar)_(-?\d+)_(-?\d+)$/.exec(label);
+  const match = /^(?:wallpaper|notch|clock|todo|statusbar|lyrics)_(-?\d+)_(-?\d+)$/.exec(label);
   return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
 }
 

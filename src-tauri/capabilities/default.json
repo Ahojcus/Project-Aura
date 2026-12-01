@@ -8,11 +8,13 @@
     "clock",
     "todo",
     "statusbar",
+    "lyrics",
     "notch_*",
     "wallpaper_*",
     "clock_*",
     "todo_*",
-    "statusbar_*"
+    "statusbar_*",
+    "lyrics_*"
   ],
   "permissions": [
     "core:default",

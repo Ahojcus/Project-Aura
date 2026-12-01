@@ -3,7 +3,53 @@ import { useEffect, type CSSProperties } from "react";
 import { getWindowLabel, hasTauri, invoke, windowMonitor } from "../lib/bridge";
 import { useDisplaysVersion } from "../lib/runtime";
 
-export type ModuleKey = "wallpaper" | "clock" | "notch" | "todo" | "statusbar";
+export type ModuleKey = "wallpaper" | "clock" | "notch" | "todo" | "statusbar" | "lyrics";
+
+/** Typeface choice shared by every module's Typography setting. */
+export type FontStyle =
+  | "theme"
+  | "sans"
+  | "serif"
+  | "rounded"
+  | "condensed"
+  | "mono"
+  | "display"
+  | "elegant"
+  | "handwritten"
+  | "technical";
+
+export const FONT_OPTIONS: { value: FontStyle; label: string }[] = [
+  { value: "theme", label: "theme default" },
+  { value: "sans", label: "sans (Segoe UI)" },
+  { value: "serif", label: "serif (Georgia)" },
+  { value: "rounded", label: "rounded (Trebuchet)" },
+  { value: "condensed", label: "condensed (Arial Narrow)" },
+  { value: "mono", label: "monospace (Cascadia)" },
+  { value: "display", label: "display (Impact)" },
+  { value: "elegant", label: "elegant serif (Palatino)" },
+  { value: "handwritten", label: "handwritten (Segoe Script)" },
+  { value: "technical", label: "technical (Cascadia Code)" },
+];
+
+/** Installed Windows stacks for each choice; `theme` keeps the app font. */
+export const FONT_STACKS: Record<FontStyle, string> = {
+  theme: "",
+  sans: '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
+  serif: 'Georgia, "Times New Roman", serif',
+  rounded: '"Segoe UI Variable Display", "Trebuchet MS", "Nunito", sans-serif',
+  condensed: '"Segoe UI Variable Text", "Arial Narrow", "Roboto Condensed", sans-serif',
+  mono: '"Cascadia Mono", Consolas, "Courier New", monospace',
+  display: 'Impact, Haettenschweiler, "Arial Black", sans-serif',
+  elegant: '"Palatino Linotype", "Book Antiqua", Georgia, serif',
+  handwritten: '"Segoe Script", "Comic Sans MS", cursive',
+  technical: '"Cascadia Code", Consolas, "Courier New", monospace',
+};
+
+/** Inline style carrying a module's chosen typeface as `--module-font`. */
+export function moduleFontStyle(font: FontStyle | undefined): CSSProperties {
+  const stack = FONT_STACKS[font ?? "theme"];
+  return stack ? ({ "--module-font": stack } as CSSProperties) : ({} as CSSProperties);
+}
 
 /** Per-module native window behavior. */
 export interface WindowConf {
@@ -132,6 +178,8 @@ export interface Settings {
     showDate: boolean;
     showSeconds: boolean;
     showYear: boolean;
+    /** Typeface for the clock's text. */
+    font: FontStyle;
     /** Background transparency in percent (0 = solid, 100 = invisible). */
     bgTransparency: number;
     win: WindowConf;
@@ -197,6 +245,8 @@ export interface Settings {
     hideOnFullscreen: boolean;
     /** Focus-timer preset buttons, in minutes. */
     timerPresets: number[];
+    /** Typeface for the notch's text. */
+    font: FontStyle;
     /** Background transparency in percent (0 = solid, 100 = invisible). */
     bgTransparency: number;
     win: WindowConf;
@@ -205,6 +255,58 @@ export interface Settings {
     categories: string[];
     sort: "smart" | "created";
     defaultPriority: "low" | "medium" | "high";
+    /** Typeface for the to-do widget's text. */
+    font: FontStyle;
+    /** Background transparency in percent (0 = solid, 100 = invisible). */
+    bgTransparency: number;
+    win: WindowConf;
+  };
+  lyrics: {
+    /** Show the track title above the lyric lines. */
+    showTitle: boolean;
+    /** Show the artist name next to the title. */
+    showArtist: boolean;
+    /** Text alignment of the lyric lines. */
+    align: "left" | "center";
+    /** Visible lyric lines: 1 = karaoke line, 3 = current with context. */
+    lines: 1 | 3;
+    /** Lyric font size in percent of the default. */
+    fontScale: number;
+    /** Sync offset in milliseconds (+ = lines appear later). */
+    offsetMs: number;
+    /** Emoji after evocative words (love ❤️, fire 🔥, rain 🌧️…). */
+    wordEmoji: boolean;
+    /** Animate the words in and make emoji pop up over the text. */
+    animation: boolean;
+    /** Colours, font and spacing of the lyric lines. */
+    style: {
+      /** Highlighted line colour; empty = theme foreground. */
+      activeColor: string;
+      /** Other lines' colour; empty = faded theme foreground. */
+      idleColor: string;
+      fontFamily: FontStyle;
+      fontWeight: 400 | 500 | 600 | 700 | 800;
+      italic: boolean;
+      uppercase: boolean;
+      /** Soft glow behind the highlighted line. */
+      glow: boolean;
+      /** Colour of the light behind the card; empty = accent. */
+      glowColor: string;
+      /** Background glow strength, 0–100. */
+      glowIntensity: number;
+      /** Letter spacing in 1/100 em (-1 = -0.01em). */
+      letterSpacing: number;
+      /** Extra space between words in 1/100 em. */
+      wordSpacing: number;
+      /** Line height in percent (130 = 1.3×). */
+      lineHeight: number;
+      /** Shadow/outline treatment behind the lyric text. */
+      textEffect: "none" | "soft" | "hard" | "outline" | "neon" | "emboss";
+      /** Strength of the text effect, 0–100. */
+      effectIntensity: number;
+      /** Highlighted line size relative to the others, in percent. */
+      activeScale: number;
+    };
     /** Background transparency in percent (0 = solid, 100 = invisible). */
     bgTransparency: number;
     win: WindowConf;
@@ -213,6 +315,8 @@ export interface Settings {
     placement: "top" | "bottom";
     thickness: number;
     inset: number;
+    /** Typeface for the bar's text. */
+    font: FontStyle;
     chips: {
       cpu: boolean;
       ram: boolean;
@@ -247,8 +351,8 @@ export const DEFAULT_SETTINGS: Settings = {
   accent: "#6c7bff",
   launchOnStartup: false,
   hotkey: { enabled: true, combo: "" },
-  modules: { wallpaper: false, clock: true, notch: true, todo: true, statusbar: false },
-  moduleOrder: ["notch", "statusbar", "clock", "todo", "wallpaper"],
+  modules: { wallpaper: false, clock: true, notch: true, todo: true, statusbar: false, lyrics: true },
+  moduleOrder: ["notch", "statusbar", "clock", "todo", "lyrics", "wallpaper"],
   clock: {
     layout: "digital",
     format12h: false,
@@ -256,6 +360,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showDate: true,
     showSeconds: false,
     showYear: false,
+    font: "theme",
     bgTransparency: 22,
     win: windowConf("topmost"),
   },
@@ -339,6 +444,7 @@ export const DEFAULT_SETTINGS: Settings = {
     openOnHover: true,
     hideOnFullscreen: true,
     timerPresets: [5, 15, 25, 50],
+    font: "theme",
     bgTransparency: 2,
     win: { ...windowConf("topmost"), draggable: false },
   },
@@ -346,6 +452,36 @@ export const DEFAULT_SETTINGS: Settings = {
     categories: ["Personal", "Work", "Shopping"],
     sort: "smart",
     defaultPriority: "medium",
+    font: "theme",
+    bgTransparency: 22,
+    win: windowConf("topmost"),
+  },
+  lyrics: {
+    showTitle: true,
+    showArtist: true,
+    align: "left",
+    lines: 3,
+    fontScale: 100,
+    offsetMs: 0,
+    wordEmoji: true,
+    animation: true,
+    style: {
+      activeColor: "",
+      idleColor: "",
+      fontFamily: "theme",
+      fontWeight: 600,
+      italic: false,
+      uppercase: false,
+      glow: false,
+      glowColor: "",
+      glowIntensity: 40,
+      letterSpacing: -1,
+      wordSpacing: 0,
+      lineHeight: 128,
+      textEffect: "none",
+      effectIntensity: 60,
+      activeScale: 123,
+    },
     bgTransparency: 22,
     win: windowConf("topmost"),
   },
@@ -374,6 +510,7 @@ export const DEFAULT_SETTINGS: Settings = {
     weatherLocation: "",
     weatherUnit: "c",
     hideOnFullscreen: true,
+    font: "theme",
     bgTransparency: 22,
     win: { ...windowConf("topmost"), draggable: false },
   },
@@ -584,7 +721,7 @@ export function useModuleWindow(moduleKey: ModuleKey) {
     // Notch and statusbar rebuild their own geometry from their layout
     // commands on a display change; moving them generically here would race
     // (and overwrite) that exact layout.
-    if (moduleKey !== "clock" && moduleKey !== "todo") return;
+    if (moduleKey !== "clock" && moduleKey !== "todo" && moduleKey !== "lyrics") return;
     if (windowMonitor(getWindowLabel())) return; // duplicates follow their label
     void invoke("set_module_visible", {
       label: moduleKey,

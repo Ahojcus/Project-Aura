@@ -3,7 +3,7 @@ import type { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getLabel, getWindowLabel, hasTauri } from "./bridge";
 import { useSettings, type ModuleKey } from "../store/settings";
 
-const DRAG_MODULES: ModuleKey[] = ["clock", "todo", "notch"];
+const DRAG_MODULES: ModuleKey[] = ["clock", "todo", "notch", "lyrics"];
 
 /** Cleanup for the active drag tracker; prevents stale listeners stacking up. */
 let stopActiveTracking: (() => void) | null = null;

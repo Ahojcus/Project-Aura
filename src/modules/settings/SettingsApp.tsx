@@ -3,8 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_NOTCH_MODULE_ORDER,
   DEFAULT_SETTINGS,
+  FONT_OPTIONS,
   getWallpaperLook,
   useSettings,
+  type FontStyle,
   type ModuleKey,
   type NotchWidgetKey,
   type Settings,
@@ -14,9 +16,24 @@ import {
 } from "../../store/settings";
 import { hasTauri, invoke, type MonitorInfo } from "../../lib/bridge";
 
-type SectionKey = "general" | "wallpaper" | "clock" | "notch" | "todo" | "statusbar";
+type SectionKey =
+  | "general"
+  | "wallpaper"
+  | "clock"
+  | "notch"
+  | "todo"
+  | "lyrics"
+  | "statusbar";
 
-const SECTIONS: SectionKey[] = ["general", "wallpaper", "clock", "notch", "todo", "statusbar"];
+const SECTIONS: SectionKey[] = [
+  "general",
+  "wallpaper",
+  "clock",
+  "notch",
+  "todo",
+  "lyrics",
+  "statusbar",
+];
 
 const SECTION_META: Record<SectionKey, { label: string; description: string; keywords: string }> = {
   general: {
@@ -46,6 +63,12 @@ const SECTION_META: Record<SectionKey, { label: string; description: string; key
     description: "Task categories, defaults and sorting for the to-do widget.",
     keywords: "todo task category priority sort default",
   },
+  lyrics: {
+    label: "Lyrics",
+    description: "Synced lyrics for whatever Spotify or another media player is playing.",
+    keywords:
+      "lyrics song track spotify music karaoke synced offset font size alignment title artist lines",
+  },
   statusbar: {
     label: "Status Bar",
     description: "Edge placement, chip selection and sizing for the status bar.",
@@ -59,6 +82,7 @@ const MODULE_LABELS: Record<ModuleKey, string> = {
   clock: "Clock",
   notch: "Smart notch",
   todo: "To-do",
+  lyrics: "Lyrics",
   statusbar: "Status bar",
 };
 
@@ -549,6 +573,14 @@ export function SettingsApp() {
             monitors={monitors}
           />
         )}
+        {section === "lyrics" && (
+          <LyricsSettings
+            settings={settings}
+            update={update}
+            setWin={(key, patch) => setWin(update, settings, key, patch)}
+            monitors={monitors}
+          />
+        )}
           {section === "statusbar" && (
             <StatusbarSettings
               settings={settings}
@@ -646,6 +678,27 @@ function Toggle({
   );
 }
 
+/** Same typeface picker for every module section. */
+function FontSelect({
+  value,
+  onChange,
+}: {
+  value: FontStyle;
+  onChange: (value: FontStyle) => void;
+}) {
+  return (
+    <SettingRow label="Font" hint="Typeface for this module's text.">
+      <select value={value} onChange={(e) => onChange(e.target.value as FontStyle)}>
+        {FONT_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </SettingRow>
+  );
+}
+
 function Slider({
   label,
   value,
@@ -685,7 +738,7 @@ function BackgroundGroup({
   value,
   update,
 }: {
-  module: "clock" | "notch" | "todo" | "statusbar";
+  module: "clock" | "notch" | "todo" | "statusbar" | "lyrics";
   value: number;
   update: Update;
 }) {
@@ -771,7 +824,7 @@ function WindowGroup({
    *  their own layout commands instead. */
   const placeOnMonitor = (monitor: { x: number; y: number } | null) => {
     if (!hasTauri() || !enabled) return;
-    if (moduleKey !== "clock" && moduleKey !== "todo") return;
+    if (moduleKey !== "clock" && moduleKey !== "todo" && moduleKey !== "lyrics") return;
     void invoke("set_module_visible", {
       label: moduleKey,
       visible: true,
@@ -1430,6 +1483,10 @@ function ClockSettings({
           <Toggle label="Show year" checked={clock.showYear} onChange={(v) => update({ clock: { showYear: v } })} />
         </div>
       </SettingsGroup>
+      <SettingsGroup title="Typography" hint="Typeface for the clock's text.">
+        <FontSelect value={clock.font} onChange={(font) => update({ clock: { font } })} />
+      </SettingsGroup>
+
       <BackgroundGroup module="clock" value={clock.bgTransparency} update={update} />
       <WindowGroup moduleKey="clock" win={clock.win} setWin={setWin} monitors={monitors} showCapacity />
     </>
@@ -1699,6 +1756,10 @@ function NotchSettings({
         </div>
       </SettingsGroup>
 
+      <SettingsGroup title="Typography" hint="Typeface for the notch's text.">
+        <FontSelect value={notch.font} onChange={(font) => update({ notch: { font } })} />
+      </SettingsGroup>
+
       <BackgroundGroup module="notch" value={notch.bgTransparency} update={update} />
       <WindowGroup moduleKey="notch" win={notch.win} setWin={setWin} monitors={monitors} />
     </>
@@ -1778,8 +1839,304 @@ function TodoSettings({
         </SettingRow>
       </SettingsGroup>
 
+      <SettingsGroup title="Typography" hint="Typeface for the to-do widget's text.">
+        <FontSelect value={todo.font} onChange={(font) => update({ todo: { font } })} />
+      </SettingsGroup>
+
       <BackgroundGroup module="todo" value={todo.bgTransparency} update={update} />
       <WindowGroup moduleKey="todo" win={todo.win} setWin={setWin} monitors={monitors} showCapacity />
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Lyrics
+// ---------------------------------------------------------------------------
+
+/** Normalise a CSS colour token into the `#rrggbb` an `<input type="color">` needs. */
+function hexColor(value: string, fallback: string): string {
+  const token = value.trim();
+  if (/^#[0-9a-f]{6}$/i.test(token)) return token;
+  if (/^#[0-9a-f]{3}$/i.test(token)) {
+    return "#" + [...token.slice(1)].map((c) => c + c).join("");
+  }
+  const rgb = /^rgba?\(([^)]+)\)$/i.exec(token);
+  if (rgb) {
+    const [r, g, b] = rgb[1]
+      .split(/[\s,/]+/)
+      .filter(Boolean)
+      .slice(0, 3)
+      .map(Number);
+    if ([r, g, b].every((n) => Number.isFinite(n))) {
+      return (
+        "#" +
+        [r, g, b]
+          .map((n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0"))
+          .join("")
+      );
+    }
+  }
+  return fallback;
+}
+
+/** Blend two `#rrggbb` colours; `amount` is the foreground share (0–1). */
+function blendHex(foreground: string, background: string, amount: number): string {
+  const parts = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const fg = parts(foreground);
+  const bg = parts(background);
+  return (
+    "#" +
+    fg
+      .map((channel, i) =>
+        Math.max(0, Math.min(255, Math.round(channel * amount + bg[i] * (1 - amount))))
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")
+  );
+}
+
+function LyricsSettings({
+  settings,
+  update,
+  setWin,
+  monitors,
+}: {
+  settings: Settings;
+  update: Update;
+  setWin: SetWin;
+  monitors: MonitorInfo[];
+}) {
+  const ly = settings.lyrics;
+  const style = ly.style;
+  const setStyle = (patch: Record<string, unknown>) => update({ lyrics: { style: patch } });
+
+  // The swatches preview the colour the lyrics would use with "Theme" chosen:
+  // the theme foreground, and that foreground at 34% over the card surface.
+  const [themeSwatch, setThemeSwatch] = useState({ active: "#e9edf5", idle: "#7d8798" });
+  useEffect(() => {
+    const read = () => {
+      const tokens = getComputedStyle(document.documentElement);
+      const active = hexColor(tokens.getPropertyValue("--fg"), "#e9edf5");
+      const surface = hexColor(tokens.getPropertyValue("--surface"), "#171b23");
+      setThemeSwatch({ active, idle: blendHex(active, surface, 0.34) });
+    };
+    read();
+    // The theme toggle rewrites the root tokens in the same commit; read the
+    // recalculated values once the style change has landed.
+    const id = window.setTimeout(read, 0);
+    return () => window.clearTimeout(id);
+  }, [settings.theme, settings.accent]);
+
+  return (
+    <>
+      <SettingsGroup
+        title="Lyrics"
+        hint="Follows the track the system media session reports — Spotify, browsers, any player. Synced lyrics come from LRCLIB. Word emoji appends a fitting emoji to words like love ❤️, heart 💖, fire 🔥 or rain 🌧️."
+      >
+        <div className="setting-toggle-grid">
+          <Toggle
+            label="Show track title"
+            checked={ly.showTitle}
+            onChange={(v) => update({ lyrics: { showTitle: v } })}
+          />
+          <Toggle
+            label="Show artist"
+            checked={ly.showArtist}
+            onChange={(v) => update({ lyrics: { showArtist: v } })}
+          />
+          <Toggle
+            label="Word emoji"
+            checked={ly.wordEmoji}
+            onChange={(v) => update({ lyrics: { wordEmoji: v } })}
+          />
+          <Toggle
+            label="Animate words & emoji"
+            checked={ly.animation}
+            onChange={(v) => update({ lyrics: { animation: v } })}
+          />
+        </div>
+        <SettingRow label="Alignment">
+          <select value={ly.align} onChange={(e) => update({ lyrics: { align: e.target.value } })}>
+            <option value="left">left</option>
+            <option value="center">center</option>
+          </select>
+        </SettingRow>
+        <SettingRow label="Visible lines" hint="One line is karaoke style; three keeps the context around it.">
+          <select
+            value={ly.lines}
+            onChange={(e) => update({ lyrics: { lines: Number(e.target.value) } })}
+          >
+            <option value={1}>1</option>
+            <option value={3}>3</option>
+          </select>
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup title="Text" hint="Display adjustments for the lyric lines.">
+        <Slider
+          label="Font size"
+          value={ly.fontScale}
+          min={70}
+          max={180}
+          display={(v) => `${Math.round(v)}%`}
+          onChange={(v) => update({ lyrics: { fontScale: v } })}
+        />
+        <Slider
+          label="Sync offset"
+          value={ly.offsetMs}
+          min={-5000}
+          max={5000}
+          step={100}
+          display={(v) => `${v > 0 ? "+" : ""}${(v / 1000).toFixed(1)}s`}
+          onChange={(v) => update({ lyrics: { offsetMs: v } })}
+          hint="Positive values show every line later; negative values earlier."
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Text style"
+        hint="Colours, font, weight, effects and spacing of the lyric lines. The theme options follow the app's colours."
+      >
+        <SettingRow label="Highlighted line colour" hint="Empty (Theme) uses the theme foreground.">
+          <input
+            type="color"
+            aria-label="Highlighted line colour"
+            value={style.activeColor || themeSwatch.active}
+            onChange={(e) => setStyle({ activeColor: e.target.value })}
+          />
+          <button onClick={() => setStyle({ activeColor: "" })}>Theme</button>
+        </SettingRow>
+        <SettingRow label="Other lines colour" hint="Empty (Theme) uses a faded theme foreground.">
+          <input
+            type="color"
+            aria-label="Other lines colour"
+            value={style.idleColor || themeSwatch.idle}
+            onChange={(e) => setStyle({ idleColor: e.target.value })}
+          />
+          <button onClick={() => setStyle({ idleColor: "" })}>Theme</button>
+        </SettingRow>
+        <SettingRow label="Font">
+          <select
+            value={style.fontFamily}
+            onChange={(e) => setStyle({ fontFamily: e.target.value })}
+          >
+            {FONT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+        <SettingRow label="Weight">
+          <select
+            value={style.fontWeight}
+            onChange={(e) => setStyle({ fontWeight: Number(e.target.value) })}
+          >
+            {[400, 500, 600, 700, 800].map((weight) => (
+              <option key={weight} value={weight}>
+                {weight}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+        <SettingRow label="Text effect" hint="Shadow or outline treatment on the lyrics.">
+          <select
+            value={style.textEffect}
+            onChange={(e) => setStyle({ textEffect: e.target.value as typeof style.textEffect })}
+          >
+            <option value="none">none</option>
+            <option value="soft">soft shadow</option>
+            <option value="hard">hard shadow</option>
+            <option value="outline">dark outline</option>
+            <option value="neon">neon glow</option>
+            <option value="emboss">embossed</option>
+          </select>
+        </SettingRow>
+        <Slider
+          label="Effect strength"
+          value={style.effectIntensity}
+          min={0}
+          max={100}
+          display={(v) => `${v}%`}
+          onChange={(v) => setStyle({ effectIntensity: v })}
+        />
+        <div className="setting-toggle-grid">
+          <Toggle
+            label="Italic"
+            checked={style.italic}
+            onChange={(v) => setStyle({ italic: v })}
+          />
+          <Toggle
+            label="Uppercase"
+            checked={style.uppercase}
+            onChange={(v) => setStyle({ uppercase: v })}
+          />
+          <Toggle
+            label="Glow on the highlighted line"
+            checked={style.glow}
+            onChange={(v) => setStyle({ glow: v })}
+          />
+        </div>
+        <Slider
+          label="Letter spacing"
+          value={style.letterSpacing}
+          min={-5}
+          max={30}
+          display={(v) => `${(v / 100).toFixed(2)}em`}
+          onChange={(v) => setStyle({ letterSpacing: v })}
+        />
+        <Slider
+          label="Word spacing"
+          value={style.wordSpacing}
+          min={-10}
+          max={60}
+          display={(v) => `${(v / 100).toFixed(2)}em`}
+          onChange={(v) => setStyle({ wordSpacing: v })}
+        />
+        <Slider
+          label="Line spacing"
+          value={style.lineHeight}
+          min={100}
+          max={200}
+          display={(v) => `${(v / 100).toFixed(2)}×`}
+          onChange={(v) => setStyle({ lineHeight: v })}
+        />
+        <Slider
+          label="Highlighted line size"
+          value={style.activeScale}
+          min={100}
+          max={140}
+          display={(v) => `${v}%`}
+          onChange={(v) => setStyle({ activeScale: v })}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Background glow"
+        hint="The soft light and top hairline behind the lyrics. Intensity 0 removes it."
+      >
+        <SettingRow label="Glow colour" hint="Empty (Theme) uses the accent colour.">
+          <input
+            type="color"
+            aria-label="Background glow colour"
+            value={style.glowColor || hexColor(settings.accent, "#6c7bff")}
+            onChange={(e) => setStyle({ glowColor: e.target.value })}
+          />
+          <button onClick={() => setStyle({ glowColor: "" })}>Theme</button>
+        </SettingRow>
+        <Slider
+          label="Glow intensity"
+          value={style.glowIntensity}
+          min={0}
+          max={100}
+          display={(v) => `${Math.round(v)}%`}
+          onChange={(v) => setStyle({ glowIntensity: v })}
+        />
+      </SettingsGroup>
+
+      <BackgroundGroup module="lyrics" value={ly.bgTransparency} update={update} />
+      <WindowGroup moduleKey="lyrics" win={ly.win} setWin={setWin} monitors={monitors} showCapacity />
     </>
   );
 }
@@ -1894,6 +2251,10 @@ function StatusbarSettings({
           </SettingRow>
         </SettingsGroup>
       )}
+
+      <SettingsGroup title="Typography" hint="Typeface for the status bar's text.">
+        <FontSelect value={bar.font} onChange={(font) => update({ statusbar: { font } })} />
+      </SettingsGroup>
 
       <BackgroundGroup module="statusbar" value={bar.bgTransparency} update={update} />
       <WindowGroup moduleKey="statusbar" win={bar.win} setWin={setWin} monitors={monitors} />

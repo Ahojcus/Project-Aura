@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { moduleBackground, useModuleWindow, useSettings } from "../../store/settings";
+import { moduleBackground, moduleFontStyle, useModuleWindow, useSettings } from "../../store/settings";
 import {
   formatRate,
   getWindowLabel,
@@ -427,6 +427,7 @@ export function StatusbarApp() {
         {
           "--sb-thick": `${bar.thickness}px`,
           ...moduleBackground(bar.bgTransparency),
+          ...moduleFontStyle(bar.font),
         } as CSSProperties
       }
     >

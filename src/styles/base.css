@@ -75,6 +75,7 @@ body {
 /* Fill each module window so its surface anchors to the native window. */
 body[data-module="clock"] #root,
 body[data-module="todo"] #root,
+body[data-module="lyrics"] #root,
 body[data-module="notch"] #root,
 body[data-module="statusbar"] #root,
 body[data-module="edgelight"] #root {
@@ -228,6 +229,7 @@ select {
 
 .clock-root {
   position: relative;
+  font-family: var(--module-font, inherit);
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -318,6 +320,7 @@ select {
 /* ----------------------------------------------------------------------- todo */
 
 .todo-root {
+  font-family: var(--module-font, inherit);
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -608,6 +611,7 @@ select {
 /* ---------------------------------------------------------------- smart notch */
 
 .notch-root {
+  font-family: var(--module-font, inherit);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -991,6 +995,7 @@ select {
 .sb-root {
   position: fixed;
   inset: 0;
+  font-family: var(--module-font, inherit);
   display: flex;
   flex-direction: column;
 }
@@ -1584,6 +1589,7 @@ body[data-module="settings"] #root {
    rewrite the live tokens without a cyclic reference. */
 .clock-root,
 .todo-root,
+.lyrics-root,
 .notch-root,
 .sb-root {
   --bg: color-mix(in srgb, var(--bg-mix) var(--module-solid, 88%), transparent);
@@ -1598,6 +1604,7 @@ body[data-module="settings"] #root {
    surface must not leave a text selection behind; form fields stay editable. */
 body[data-module="clock"],
 body[data-module="todo"],
+body[data-module="lyrics"],
 body[data-module="notch"],
 body[data-module="statusbar"],
 body[data-module="wallpaper"],
@@ -3249,4 +3256,794 @@ body[data-module="edgelight"] {
   inset: 0 auto 0 0;
   border-radius: 999px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, #fff), var(--accent));
+}
+
+/* --------------------------------------------------------------------- lyrics */
+
+.lyrics-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 12px 20px 14px;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      130% 90% at 18% 0%,
+      color-mix(
+        in srgb,
+        var(--lyrics-glow, var(--accent)) var(--lyrics-glow-strength, 12%),
+        transparent
+      ),
+      transparent 62%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(
+        in srgb,
+        color-mix(in srgb, var(--surface-mix) 96%, var(--accent) 4%) var(--module-glass-strong),
+        transparent
+      ),
+      color-mix(in srgb, var(--surface-mix) var(--module-glass), transparent)
+    );
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 18px;
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0
+      color-mix(in srgb, rgba(255, 255, 255, 0.05), transparent var(--module-chrome-fade, 0%));
+  color: var(--fg);
+}
+
+/* A thin accent hairline on the top edge, like the clock's, so the card reads
+   as part of the same overlay family. */
+.lyrics-root::before {
+  content: "";
+  position: absolute;
+  inset: 0 28% auto;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--lyrics-glow, var(--accent)),
+    transparent
+  );
+  opacity: var(--lyrics-glow-line, 0.55);
+  pointer-events: none;
+}
+
+.lyrics-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 0;
+  padding-bottom: 7px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  /* The header follows the lyric font choice so title and lines read as one
+     block; size and colour still give it its own hierarchy. */
+  font-family: var(--module-font, inherit);
+  font-weight: var(--lyrics-weight, 600);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.lyrics-root[data-align="center"] .lyrics-head {
+  justify-content: center;
+}
+
+.lyrics-title {
+  font-size: 12px;
+  letter-spacing: 0;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lyrics-artist {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lyrics-artist::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+  opacity: 0.85;
+}
+
+.lyrics-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.lyrics-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  animation: lyrics-swap 220ms var(--ease) both;
+}
+
+@keyframes lyrics-swap {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lyrics-line {
+  font-size: calc(15px * var(--lyrics-scale, 1));
+  font-family: var(--module-font, inherit);
+  font-weight: var(--lyrics-weight, 600);
+  font-style: var(--lyrics-italic, normal);
+  line-height: var(--lyrics-leading, 1.28);
+  letter-spacing: var(--lyrics-tracking, -0.01em);
+  word-spacing: var(--lyrics-word-space, normal);
+  text-transform: var(--lyrics-transform, none);
+  text-shadow: var(--lyrics-shadow, none);
+  -webkit-text-stroke: var(--lyrics-stroke, 0);
+  color: var(--lyrics-idle, color-mix(in srgb, var(--fg) 34%, transparent));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    color 180ms var(--ease),
+    opacity 220ms var(--ease);
+}
+
+/* The line being sung is a step larger and fully opaque; the context lines
+   recede by age so the eye lands on the current one first. */
+.lyrics-line.is-active {
+  font-size: calc(15px * var(--lyrics-scale, 1) * var(--lyrics-active-scale, 1.233));
+  color: var(--lyrics-active, var(--fg));
+  opacity: 1;
+}
+
+.lyrics-line.is-past {
+  opacity: 0.32;
+}
+
+.lyrics-line.is-next {
+  opacity: 0.5;
+}
+
+/* Word emoji: inline-block is what lets transforms apply without moving text. */
+.lyrics-emoji {
+  display: inline-block;
+  margin-left: 0.22em;
+  line-height: 1;
+  /* Colour glyphs leave the outline to the text so nothing clips the emoji. */
+  -webkit-text-stroke: 0;
+}
+
+/* Optional motion (Settings › Lyrics › Animate words & emoji): the active line
+   eases in word by word, and each emoji pops up 0.25s later, enlarged so it
+   covers part of the text, then fades out of the overlay back into its slot. */
+/* A padded clip box gives the enlarged emoji room to overhang without losing
+   the line's ellipsis; the negative margin keeps the text where it was. */
+.lyrics-root[data-motion="on"] .lyrics-line.is-active {
+  padding: 14px 0;
+  margin: -14px 0;
+}
+
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-word {
+  animation: lyrics-word-in 460ms var(--ease) both;
+  animation-delay: calc(var(--word-index, 0) * 45ms);
+}
+
+/* Some words bring their own movement (love beats, fire flickers, rain trembles).
+   The word's inline style supplies the keyframe name and its start time, so each
+   next word waits out `--word-delay` before it animates. */
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-word[data-word-fx] {
+  display: inline-block;
+  animation-name: lyrics-word-in, var(--word-anim);
+  animation-duration: 460ms, 760ms;
+  animation-delay: calc(var(--word-index, 0) * 45ms), var(--word-delay, 260ms);
+  animation-timing-function: var(--ease), cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation-fill-mode: both;
+}
+
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji {
+  position: relative;
+  z-index: 2;
+  animation: lyrics-emoji-settle 380ms cubic-bezier(0.18, 1.35, 0.4, 1) 250ms both;
+}
+
+/* The enlarged burst is a decorative copy, so the inline emoji stays put while
+   the overlay fades in and out above the text. `translate` holds it centred so
+   every motion only has to animate scale/rotate. */
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji::after {
+  content: attr(data-emoji);
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  z-index: 3;
+  font-size: 2em;
+  line-height: 1;
+  pointer-events: none;
+  opacity: 0;
+  translate: -50% -50%;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35));
+  animation: lyrics-emoji-pop 1.15s var(--ease) 250ms both;
+}
+
+/* Emoji families each bring their own motion. */
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="beat"]::after {
+  animation-name: lyrics-emoji-beat;
+}
+
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="bloom"]::after {
+  animation-name: lyrics-emoji-bloom;
+}
+
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="flicker"]::after {
+  animation-name: lyrics-emoji-flicker;
+}
+
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="bounce"]::after {
+  animation-name: lyrics-emoji-bounce;
+}
+
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="twinkle"]::after {
+  animation-name: lyrics-emoji-twinkle;
+}
+
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="wobble"]::after {
+  animation-name: lyrics-emoji-wobble;
+}
+
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="drift"]::after {
+  animation-name: lyrics-emoji-drift;
+}
+
+@keyframes lyrics-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Word motions. Every one ends in its resting state so the text stays legible. */
+@keyframes lyrics-word-pulse {
+  0%,
+  100% {
+    scale: 1;
+  }
+  18% {
+    scale: 1.22;
+  }
+  34% {
+    scale: 1.02;
+  }
+  50% {
+    scale: 1.16;
+  }
+  70% {
+    scale: 1;
+  }
+}
+
+@keyframes lyrics-word-burn {
+  0%,
+  100% {
+    scale: 1;
+    filter: none;
+  }
+  15% {
+    scale: 1.1;
+    filter: brightness(1.5);
+  }
+  30% {
+    scale: 1.02;
+    filter: brightness(1.15);
+  }
+  45% {
+    scale: 1.12;
+    filter: brightness(1.6);
+  }
+  60% {
+    scale: 1.04;
+    filter: brightness(1.2);
+  }
+  78% {
+    scale: 1.08;
+    filter: brightness(1.4);
+  }
+}
+
+@keyframes lyrics-word-bounce {
+  0% {
+    translate: 0 0;
+  }
+  25% {
+    translate: 0 -22%;
+  }
+  45% {
+    translate: 0 0;
+  }
+  62% {
+    translate: 0 -12%;
+  }
+  80%,
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes lyrics-word-sink {
+  0% {
+    translate: 0 -65%;
+    opacity: 0;
+  }
+  55% {
+    translate: 0 4%;
+    opacity: 1;
+  }
+  75% {
+    translate: 0 -2%;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes lyrics-word-lift {
+  0% {
+    translate: 0 45%;
+    opacity: 0;
+  }
+  55% {
+    translate: 0 -7%;
+    opacity: 1;
+  }
+  80% {
+    translate: 0 2%;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes lyrics-word-glow {
+  0%,
+  100% {
+    scale: 1;
+    filter: none;
+  }
+  35% {
+    scale: 1.1;
+    filter: brightness(1.45) drop-shadow(0 0 8px currentColor);
+  }
+  60% {
+    scale: 1.04;
+    filter: brightness(1.2);
+  }
+  80% {
+    scale: 1.08;
+    filter: brightness(1.35) drop-shadow(0 0 5px currentColor);
+  }
+}
+
+@keyframes lyrics-word-tremble {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  12% {
+    translate: -1px 1px;
+    rotate: -2deg;
+  }
+  26% {
+    translate: 1px 0;
+    rotate: 2deg;
+  }
+  40% {
+    translate: -1px -1px;
+    rotate: -1.5deg;
+  }
+  54% {
+    translate: 1px 1px;
+    rotate: 1.5deg;
+  }
+  70% {
+    translate: -0.5px 0;
+    rotate: -1deg;
+  }
+}
+
+@keyframes lyrics-word-shake {
+  0%,
+  100% {
+    transform: skewX(0deg);
+    translate: 0 0;
+  }
+  20% {
+    transform: skewX(-8deg);
+    translate: 2px 0;
+  }
+  40% {
+    transform: skewX(7deg);
+    translate: -2px 0;
+  }
+  60% {
+    transform: skewX(-5deg);
+    translate: 1px 0;
+  }
+  80% {
+    transform: skewX(3deg);
+  }
+}
+
+@keyframes lyrics-word-breathe {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+  50% {
+    scale: 1.09;
+    opacity: 0.9;
+  }
+}
+
+@keyframes lyrics-word-explode {
+  0% {
+    scale: 0.7;
+    rotate: -4deg;
+  }
+  45% {
+    scale: 1.32;
+    rotate: 3deg;
+  }
+  70% {
+    scale: 0.97;
+    rotate: -1deg;
+  }
+  100% {
+    scale: 1;
+    rotate: 0deg;
+  }
+}
+
+@keyframes lyrics-word-spin {
+  0% {
+    rotate: 0deg;
+    scale: 0.85;
+  }
+  70% {
+    rotate: 340deg;
+    scale: 1.08;
+  }
+  100% {
+    rotate: 360deg;
+    scale: 1;
+  }
+}
+
+@keyframes lyrics-word-wave {
+  0%,
+  100% {
+    rotate: 0deg;
+    translate: 0 0;
+  }
+  22% {
+    rotate: -6deg;
+    translate: 0 -6%;
+  }
+  44% {
+    rotate: 6deg;
+    translate: 0 2%;
+  }
+  66% {
+    rotate: -3deg;
+    translate: 0 -3%;
+  }
+  86% {
+    rotate: 1.5deg;
+  }
+}
+
+/* The inline emoji itself just settles into place; the ::after copy does the show. */
+@keyframes lyrics-emoji-settle {
+  from {
+    opacity: 0;
+    scale: 0.4;
+    rotate: -10deg;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    rotate: 0deg;
+  }
+}
+
+@keyframes lyrics-emoji-pop {
+  0% {
+    opacity: 0;
+    scale: 0.35;
+    rotate: -10deg;
+  }
+  55% {
+    opacity: 1;
+    scale: 1.18;
+    rotate: 5deg;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.05;
+    rotate: 0deg;
+  }
+}
+
+/* Hearts: two quick beats before fading. */
+@keyframes lyrics-emoji-beat {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+  }
+  22% {
+    opacity: 1;
+    scale: 1.15;
+  }
+  38% {
+    scale: 0.95;
+  }
+  52% {
+    scale: 1.2;
+  }
+  68% {
+    scale: 1;
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.1;
+  }
+}
+
+/* Flowers: spins open like a bloom. */
+@keyframes lyrics-emoji-bloom {
+  0% {
+    opacity: 0;
+    scale: 0.2;
+    rotate: -120deg;
+  }
+  45% {
+    opacity: 1;
+    scale: 1.15;
+    rotate: 10deg;
+  }
+  70% {
+    scale: 1;
+    rotate: -4deg;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.05;
+    rotate: 0deg;
+  }
+}
+
+/* Fire and light: fast, uneven flicker. */
+@keyframes lyrics-emoji-flicker {
+  0% {
+    opacity: 0;
+    scale: 0.6;
+  }
+  18% {
+    opacity: 1;
+    scale: 1.1;
+  }
+  34% {
+    opacity: 0.6;
+    scale: 0.95;
+    rotate: -4deg;
+  }
+  50% {
+    opacity: 1;
+    scale: 1.15;
+    rotate: 3deg;
+  }
+  66% {
+    opacity: 0.75;
+    scale: 1;
+  }
+  82% {
+    opacity: 1;
+    scale: 1.1;
+    rotate: -2deg;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.15;
+  }
+}
+
+/* Music and party: squash-and-stretch bounce. */
+@keyframes lyrics-emoji-bounce {
+  0% {
+    opacity: 0;
+    scale: 0.5;
+  }
+  28% {
+    opacity: 1;
+    scale: 1.16 0.86;
+  }
+  48% {
+    scale: 0.9 1.16;
+  }
+  68% {
+    scale: 1.06 0.95;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+
+/* Stars and dreams: sparkle with a second flash. */
+@keyframes lyrics-emoji-twinkle {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+    rotate: -20deg;
+  }
+  24% {
+    opacity: 1;
+    scale: 1.2;
+    rotate: 8deg;
+  }
+  44% {
+    opacity: 0.45;
+    scale: 1;
+  }
+  62% {
+    opacity: 1;
+    scale: 1.15;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+    rotate: 0deg;
+  }
+}
+
+/* Faces: a playful side-to-side wobble. */
+@keyframes lyrics-emoji-wobble {
+  0% {
+    opacity: 0;
+    scale: 0.5;
+    rotate: -12deg;
+  }
+  28% {
+    opacity: 1;
+    scale: 1.1;
+    rotate: 10deg;
+  }
+  48% {
+    rotate: -8deg;
+  }
+  68% {
+    rotate: 6deg;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+    rotate: 0deg;
+  }
+}
+
+/* Water, clouds and birds: rises and fades away. */
+@keyframes lyrics-emoji-drift {
+  0% {
+    opacity: 0;
+    scale: 0.5;
+    translate: -50% -40%;
+  }
+  30% {
+    opacity: 1;
+    scale: 1.05;
+    translate: -50% -65%;
+  }
+  70% {
+    opacity: 0.85;
+    scale: 1.1;
+    translate: -50% -95%;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.15;
+    translate: -50% -125%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-word,
+  .lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji,
+  .lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji::after {
+    animation: none;
+  }
+}
+
+/* The line glow stacks on top of whatever text effect is chosen instead of
+   replacing its shadow. */
+.lyrics-root[data-glow="on"] .lyrics-line.is-active {
+  text-shadow:
+    var(--lyrics-glow-shadow, 0 0 18px color-mix(in srgb, currentColor 58%, transparent)),
+    var(--lyrics-shadow, 0 0 0 transparent);
+}
+
+.lyrics-root[data-align="center"] .lyrics-line {
+  text-align: center;
+}
+
+.lyrics-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.lyrics-glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.lyrics-glyph.is-loading {
+  animation: lyrics-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes lyrics-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.lyrics-root[data-align="center"] .lyrics-note {
+  justify-content: center;
+}
+
+.lyrics-note strong {
+  font-weight: 650;
+  color: var(--fg);
 }

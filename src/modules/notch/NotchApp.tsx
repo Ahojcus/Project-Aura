@@ -9,6 +9,7 @@ import {
 import {
   NOTCH_MODULE_LABELS,
   moduleBackground,
+  moduleFontStyle,
   useModuleWindow,
   useSettings,
   type NotchWidgetKey,
@@ -775,6 +776,7 @@ export function NotchApp() {
         {
           "--notch-thickness": `${notch.thickness}px`,
           ...moduleBackground(notch.bgTransparency, true),
+          ...moduleFontStyle(notch.font),
         } as CSSProperties
       }
       onMouseEnter={openHome}

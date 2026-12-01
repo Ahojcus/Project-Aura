@@ -98,7 +98,7 @@ fn resolve_monitor(app: &AppHandle, monitor: Option<(i32, i32)>) -> Option<tauri
 
 /// Base module of a window label; per-display duplicates are `module_x_y`.
 fn base_label(label: &str) -> &str {
-    for base in ["wallpaper", "notch", "clock", "todo", "statusbar"] {
+    for base in ["wallpaper", "notch", "clock", "todo", "statusbar", "lyrics"] {
         if label == base {
             return base;
         }
@@ -117,7 +117,7 @@ fn base_label(label: &str) -> &str {
 
 /// Display origin encoded in a duplicate window label (`clock_-1920_0`).
 fn label_monitor(label: &str) -> Option<(i32, i32)> {
-    for base in ["wallpaper", "notch", "clock", "todo", "statusbar"] {
+    for base in ["wallpaper", "notch", "clock", "todo", "statusbar", "lyrics"] {
         if let Some(rest) = label.strip_prefix(base).and_then(|r| r.strip_prefix('_')) {
             let parts: Vec<&str> = rest.split('_').collect();
             if parts.len() == 2 {
@@ -335,7 +335,7 @@ fn position_module_window(
     // The notch and status bar own their geometry through their layout
     // commands (edge placement, length, thickness, insets, hotplug). Showing
     // them must never overwrite that exact layout with a generic guess.
-    if !matches!(label, "clock" | "todo" | "start") {
+    if !matches!(label, "clock" | "todo" | "lyrics" | "start") {
         return;
     }
     let size = monitor.size();
@@ -351,6 +351,23 @@ fn position_module_window(
         }
         "clock" => (mx + (w - 458.0 * scale).max(0.0), my + ((46.0 - 64.0) * scale).max(0.0)),
         "todo" => (mx + ((46.0 - 64.0) * scale).max(0.0), my + (h - 630.0 * scale).max(0.0)),
+        // Lyrics: centred with the same 24px breathing room its per-display
+        // duplicates use. The capacity multiplier changes the real window, so
+        // its measured size drives the placement instead of the 1.0× constant.
+        "lyrics" => {
+            let ww = window
+                .outer_size()
+                .map(|s| s.width as f64)
+                .unwrap_or(560.0 * scale);
+            let wh = window
+                .outer_size()
+                .map(|s| s.height as f64)
+                .unwrap_or(220.0 * scale);
+            (
+                mx + ((w - ww) / 2.0).max(0.0),
+                my + (h - wh - 24.0 * scale).max(0.0),
+            )
+        }
         _ => return,
     };
     let _ = window.set_position(tauri::PhysicalPosition::new(
@@ -359,11 +376,16 @@ fn position_module_window(
     ));
 }
 
-/// Default logical window sizes used by the capacity multipliers. Glass
-/// widgets keep a 64px transparent inset for the drop shadow, so each entry
-/// is the old visible size + 2×64px (clock 340+128×210+128, todo 380+128×
-/// 520+128).
-const DEFAULT_SIZES: &[(&str, f64, f64)] = &[("clock", 468.0, 338.0), ("todo", 508.0, 648.0)];
+/// Default logical window sizes used by the capacity multipliers. The glass
+/// widgets keep a 64px transparent inset for the drop shadow, so their entry is
+/// the visible size + 2×64px (clock 340+128×210+128, todo 380+128×520+128).
+/// The lyrics card fills its window, so it uses the configured size directly:
+/// 1.0× must leave the window exactly as tauri.conf.json creates it.
+const DEFAULT_SIZES: &[(&str, f64, f64)] = &[
+    ("clock", 468.0, 338.0),
+    ("todo", 508.0, 648.0),
+    ("lyrics", 560.0, 220.0),
+];
 
 /// Apply per-module window configuration passed from the settings store:
 /// z-order level, manual coordinates, click-through and a capacity
@@ -1187,7 +1209,7 @@ pub fn get_downloads() -> Vec<crate::downloads::DownloadInfo> {
 /// cloak can always be lifted from the same widget that enabled it.
 #[tauri::command]
 pub fn cloak_apply(app: AppHandle, active: bool, modules: Vec<String>) {
-    for label in ["clock", "todo", "statusbar"] {
+    for label in ["clock", "todo", "statusbar", "lyrics"] {
         let enabled = modules.iter().any(|module| module == label);
         if let Some(window) = app.get_webview_window(label) {
             if active {
@@ -1278,6 +1300,47 @@ pub fn wallpaper_embed_label(app: &AppHandle, label: &str, embed: bool) -> bool 
     }
 }
 
+/// Keep a module window structurally incapable of owning a caption.
+///
+/// Clearing the caption style was not enough: activating a module (a click on
+/// any of its controls) makes Windows ask for the non-client area again and
+/// compose the grey caption band. The window answers that itself: the client
+/// area is the whole window, the frame is never painted, and activation never
+/// repaints it. Installed once per window (same procedure and id), so no style
+/// change can bring the band back.
+#[cfg(windows)]
+mod module_chrome {
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::{WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCPAINT};
+
+    const SUBCLASS_ID: usize = 0xA17A;
+
+    unsafe extern "system" fn no_caption(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _id: usize,
+        _data: usize,
+    ) -> LRESULT {
+        match msg {
+            // Full window is client area: no caption band, no border inset.
+            WM_NCCALCSIZE if wparam.0 != 0 => LRESULT(0),
+            // Not our frame to paint, and activation must not repaint it.
+            WM_NCPAINT => LRESULT(0),
+            WM_NCACTIVATE => LRESULT(1),
+            _ => DefSubclassProc(hwnd, msg, wparam, lparam),
+        }
+    }
+
+    pub fn install(hwnd: HWND) {
+        unsafe {
+            let _ = SetWindowSubclass(hwnd, Some(no_caption), SUBCLASS_ID, 0);
+        }
+    }
+}
+
 #[cfg(windows)]
 fn hwnd_of(window: &tauri::WebviewWindow) -> Option<windows::Win32::Foundation::HWND> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -1301,12 +1364,11 @@ fn hwnd_of(_window: &tauri::WebviewWindow) -> Option<()> {
 
 /// Strip the native chrome a module window still carries.
 ///
-/// Windows treats these borderless windows as *overlapped* windows, and gives an
-/// overlapped window a non-client caption band — the small grey plaque with the
-/// window title that kept showing up over a module on click or drag — whatever
-/// caption style bits are cleared. Turning the window into a real popup removes
-/// that band from the window type itself, and emptying the title leaves even a
-/// stray caption frame nothing to draw.
+/// `module_chrome` leaves the window no non-client area, so Windows cannot draw
+/// the caption plaque in it even on activation. This removes what could ask for
+/// one: the caption style bits and the title. Tauri re-applies its style on show
+/// and the webview's document-title sync puts the title back, so the guard
+/// re-runs this whenever either returns.
 #[cfg(windows)]
 pub fn strip_caption(window: &tauri::WebviewWindow) {
     use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_NCRENDERING_POLICY};
@@ -1317,6 +1379,12 @@ pub fn strip_caption(window: &tauri::WebviewWindow) {
     };
 
     let Some(hwnd) = hwnd_of(window) else { return };
+    // Structural guard first: a caption needs a non-client area to live in, and
+    // this leaves none no matter what asks for one later. Wallpapers are
+    // reparented as desktop children, so their window type is left alone.
+    if !window.label().starts_with("wallpaper") {
+        module_chrome::install(hwnd);
+    }
     let clear = WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
     unsafe {
         let _ = SetWindowTextW(hwnd, windows::core::w!(""));
@@ -1333,9 +1401,8 @@ pub fn strip_caption(window: &tauri::WebviewWindow) {
             &policy as *const _ as *const _,
             4,
         );
-        // Apply the window type: this recomputes the non-client area for it and
-        // touches nothing else — no move, resize, z-order change or activation,
-        // so nothing on screen shifts and an open picker keeps its owner.
+        // Recompute the non-client area for the popup type: no move, resize,
+        // z-order change or activation, so nothing on screen shifts.
         let _ = SetWindowPos(
             hwnd,
             None,
@@ -1458,6 +1525,7 @@ fn module_default_size(module: &str) -> (f64, f64) {
     match module {
         "clock" => (360.0, 220.0),
         "todo" => (420.0, 560.0),
+        "lyrics" => (560.0, 220.0),
         "notch" => (240.0, 44.0),
         "statusbar" => (1280.0, 40.0),
         _ => (360.0, 220.0),
@@ -1474,6 +1542,7 @@ fn duplicate_anchor(module: &str, monitor: &tauri::Monitor, w: f64, h: f64) -> (
     let (x, y) = match module {
         "clock" => ((sw - w - margin).max(0.0), margin),
         "todo" => (margin, (sh - h - margin).max(0.0)),
+        "lyrics" => (((sw - w) / 2.0).max(0.0), (sh - h - margin).max(0.0)),
         _ => (0.0, 0.0),
     };
     (
@@ -1520,7 +1589,7 @@ pub fn module_sync_displays(
     click_through: bool,
     capacity: (f64, f64),
 ) {
-    if !matches!(module.as_str(), "clock" | "notch" | "todo" | "statusbar") {
+    if !matches!(module.as_str(), "clock" | "notch" | "todo" | "statusbar" | "lyrics") {
         return;
     }
     // Never duplicate a module over its own (main) display, and ignore saved
@@ -1578,7 +1647,7 @@ pub fn module_sync_displays(
             if let Some(window) = app2.get_webview_window(&label) {
                 // Refresh an existing duplicate; notch/statusbar keep owning
                 // their own geometry through their layout command.
-                if matches!(module2.as_str(), "clock" | "todo") {
+                if matches!(module2.as_str(), "clock" | "todo" | "lyrics") {
                     let _ = window.set_size(tauri::LogicalSize::new(w, h));
                     let (px, py) = duplicate_anchor(&module2, &monitor, w, h);
                     let _ = window.set_position(tauri::PhysicalPosition::new(px, py));
@@ -1605,6 +1674,7 @@ pub fn module_sync_displays(
             .shadow(false)
             .focused(false)
             .always_on_top(level2 == "topmost")
+            .title("")
             .additional_browser_args(
                 "--autoplay-policy=no-user-gesture-required --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling --disable-backgrounding-occluded-windows",
             );
