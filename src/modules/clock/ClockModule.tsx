@@ -55,7 +55,7 @@ export function ClockModule() {
   const time = `${hour}:${t.minute}${clock.showSeconds ? ":" + t.second : ""}`;
   const dateText = `${t.weekday}, ${t.month} ${t.day}${clock.showYear ? `, ${t.year}` : ""}`;
   const drag = draggable ? { onPointerDown: dragHandle, title: "Drag to move" } : {};
-  const bgStyle = { ...moduleBackground(clock.bgTransparency), ...moduleFontStyle(clock.font) };
+  const bgStyle = { ...moduleBackground(clock.bgTransparency), ...moduleFontStyle(clock.font), color: clock.textColor || undefined };
 
   if (clock.layout === "analog") {
     const h = (Number(t.hour) % 12) + Number(t.minute) / 60;

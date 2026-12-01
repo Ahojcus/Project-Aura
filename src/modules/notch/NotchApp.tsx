@@ -777,6 +777,7 @@ export function NotchApp() {
           "--notch-thickness": `${notch.thickness}px`,
           ...moduleBackground(notch.bgTransparency, true),
           ...moduleFontStyle(notch.font),
+          color: notch.textColor || undefined,
         } as CSSProperties
       }
       onMouseEnter={openHome}

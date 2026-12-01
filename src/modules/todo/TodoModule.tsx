@@ -20,6 +20,7 @@ export function TodoModule() {
   const defaultPriority = useSettings((s) => s.settings.todo.defaultPriority);
   const draggable = useSettings((s) => s.settings.todo.win.draggable);
   const bgTransparency = useSettings((s) => s.settings.todo.bgTransparency);
+  const textColor = useSettings((s) => s.settings.todo.textColor);
   const font = useSettings((s) => s.settings.todo.font);
 
   // `user-select: none` stops a selection from starting on the card, but a drag
@@ -86,7 +87,7 @@ export function TodoModule() {
   return (
     <div
       className="todo-root"
-      style={{ ...moduleBackground(bgTransparency), ...moduleFontStyle(font) }}
+      style={{ ...moduleBackground(bgTransparency), ...moduleFontStyle(font), color: textColor || undefined }}
       onPointerDown={clearSelection}
       onPointerUp={clearSelection}
     >

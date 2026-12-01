@@ -759,6 +759,36 @@ function BackgroundGroup({
   );
 }
 
+function TextColorGroup({
+  module,
+  value,
+  update,
+}: {
+  module: "clock" | "notch" | "todo" | "statusbar" | "lyrics";
+  value: string;
+  update: Update;
+}) {
+  // "Theme" means unset: the module inherits the theme foreground, which
+  // already tracks the light/dark background.
+  const fallback = "#e9edf5";
+  return (
+    <SettingsGroup
+      title="Text colour"
+      hint="Custom main text colour. Off (Theme) adapts to the background."
+    >
+      <SettingRow label="Custom colour" hint="Empty uses the theme foreground.">
+        <input
+          type="color"
+          aria-label="Main text colour"
+          value={value || fallback}
+          onChange={(e) => update({ [module]: { textColor: e.target.value } })}
+        />
+        <button onClick={() => update({ [module]: { textColor: "" } })}>Theme</button>
+      </SettingRow>
+    </SettingsGroup>
+  );
+}
+
 function PresetEditor({
   values,
   onChange,
@@ -1488,6 +1518,7 @@ function ClockSettings({
       </SettingsGroup>
 
       <BackgroundGroup module="clock" value={clock.bgTransparency} update={update} />
+      <TextColorGroup module="clock" value={clock.textColor} update={update} />
       <WindowGroup moduleKey="clock" win={clock.win} setWin={setWin} monitors={monitors} showCapacity />
     </>
   );
@@ -1761,6 +1792,7 @@ function NotchSettings({
       </SettingsGroup>
 
       <BackgroundGroup module="notch" value={notch.bgTransparency} update={update} />
+      <TextColorGroup module="notch" value={notch.textColor} update={update} />
       <WindowGroup moduleKey="notch" win={notch.win} setWin={setWin} monitors={monitors} />
     </>
   );
@@ -1844,6 +1876,7 @@ function TodoSettings({
       </SettingsGroup>
 
       <BackgroundGroup module="todo" value={todo.bgTransparency} update={update} />
+      <TextColorGroup module="todo" value={todo.textColor} update={update} />
       <WindowGroup moduleKey="todo" win={todo.win} setWin={setWin} monitors={monitors} showCapacity />
     </>
   );
@@ -2136,6 +2169,7 @@ function LyricsSettings({
       </SettingsGroup>
 
       <BackgroundGroup module="lyrics" value={ly.bgTransparency} update={update} />
+      <TextColorGroup module="lyrics" value={ly.textColor} update={update} />
       <WindowGroup moduleKey="lyrics" win={ly.win} setWin={setWin} monitors={monitors} showCapacity />
     </>
   );
@@ -2257,6 +2291,7 @@ function StatusbarSettings({
       </SettingsGroup>
 
       <BackgroundGroup module="statusbar" value={bar.bgTransparency} update={update} />
+      <TextColorGroup module="statusbar" value={bar.textColor} update={update} />
       <WindowGroup moduleKey="statusbar" win={bar.win} setWin={setWin} monitors={monitors} />
     </>
   );

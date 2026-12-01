@@ -428,6 +428,7 @@ export function StatusbarApp() {
           "--sb-thick": `${bar.thickness}px`,
           ...moduleBackground(bar.bgTransparency),
           ...moduleFontStyle(bar.font),
+          color: bar.textColor || undefined,
         } as CSSProperties
       }
     >

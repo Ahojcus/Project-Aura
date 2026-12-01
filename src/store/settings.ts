@@ -182,6 +182,8 @@ export interface Settings {
     font: FontStyle;
     /** Background transparency in percent (0 = solid, 100 = invisible). */
     bgTransparency: number;
+    /** Main text colour; empty = follow the theme (adapts to the background). */
+    textColor: string;
     win: WindowConf;
   };
   wallpaper: {
@@ -249,6 +251,8 @@ export interface Settings {
     font: FontStyle;
     /** Background transparency in percent (0 = solid, 100 = invisible). */
     bgTransparency: number;
+    /** Main text colour; empty = follow the theme (adapts to the background). */
+    textColor: string;
     win: WindowConf;
   };
   todo: {
@@ -259,6 +263,8 @@ export interface Settings {
     font: FontStyle;
     /** Background transparency in percent (0 = solid, 100 = invisible). */
     bgTransparency: number;
+    /** Main text colour; empty = follow the theme (adapts to the background). */
+    textColor: string;
     win: WindowConf;
   };
   lyrics: {
@@ -309,6 +315,8 @@ export interface Settings {
     };
     /** Background transparency in percent (0 = solid, 100 = invisible). */
     bgTransparency: number;
+    /** Main text colour; empty = follow the theme (adapts to the background). */
+    textColor: string;
     win: WindowConf;
   };
   statusbar: {
@@ -341,6 +349,8 @@ export interface Settings {
     hideOnFullscreen: boolean;
     /** Background transparency in percent (0 = solid, 100 = invisible). */
     bgTransparency: number;
+    /** Main text colour; empty = follow the theme (adapts to the background). */
+    textColor: string;
     win: WindowConf;
   };
   hotkey: { enabled: boolean; combo: string };
@@ -362,6 +372,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showYear: false,
     font: "theme",
     bgTransparency: 22,
+    textColor: "",
     win: windowConf("topmost"),
   },
   wallpaper: {
@@ -446,6 +457,7 @@ export const DEFAULT_SETTINGS: Settings = {
     timerPresets: [5, 15, 25, 50],
     font: "theme",
     bgTransparency: 2,
+    textColor: "",
     win: { ...windowConf("topmost"), draggable: false },
   },
   todo: {
@@ -454,6 +466,7 @@ export const DEFAULT_SETTINGS: Settings = {
     defaultPriority: "medium",
     font: "theme",
     bgTransparency: 22,
+    textColor: "",
     win: windowConf("topmost"),
   },
   lyrics: {
@@ -483,6 +496,7 @@ export const DEFAULT_SETTINGS: Settings = {
       activeScale: 123,
     },
     bgTransparency: 22,
+    textColor: "",
     win: windowConf("topmost"),
   },
   statusbar: {
@@ -512,6 +526,7 @@ export const DEFAULT_SETTINGS: Settings = {
     hideOnFullscreen: true,
     font: "theme",
     bgTransparency: 22,
+    textColor: "",
     win: { ...windowConf("topmost"), draggable: false },
   },
 };

@@ -741,7 +741,7 @@ export function LyricsModule() {
   }, [lines, synced, active, lyrics.lines]);
 
   const drag = draggable ? { onPointerDown: dragHandle, title: "Drag to move" } : {};
-  const bgStyle = moduleBackground(lyrics.bgTransparency);
+  const bgStyle = { ...moduleBackground(lyrics.bgTransparency), color: lyrics.textColor || undefined };
   // Every text-style value is a CSS custom property, so a change repaints the
   // lines without rebuilding the markup.
   const text = lyrics.style;
