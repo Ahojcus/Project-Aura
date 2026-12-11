@@ -276,6 +276,8 @@ export interface Settings {
     align: "left" | "center";
     /** Visible lyric lines: 1 = karaoke line, 3 = current with context. */
     lines: 1 | 3;
+    /** Fill the display chosen for this module with a fullscreen stage. */
+    fullscreen: boolean;
     /** Lyric font size in percent of the default. */
     fontScale: number;
     /** Sync offset in milliseconds (+ = lines appear later). */
@@ -474,6 +476,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showArtist: true,
     align: "left",
     lines: 3,
+    fullscreen: false,
     fontScale: 100,
     offsetMs: 0,
     wordEmoji: true,
@@ -687,6 +690,10 @@ export function useModuleWindow(moduleKey: ModuleKey) {
   const order = useSettings((s) => s.settings.moduleOrder);
   const enabled = useSettings((s) => s.settings.modules[moduleKey]);
   const displayVersion = useDisplaysVersion();
+  // The lyrics module can turn itself into a fullscreen stage on its chosen
+  // display; no other module fills the screen.
+  const lyricsFullscreen = useSettings((s) => s.settings.lyrics.fullscreen);
+  const fullscreen = moduleKey === "lyrics" && lyricsFullscreen;
 
   useEffect(() => {
     if (!hasTauri() || !win) return;
@@ -708,6 +715,7 @@ export function useModuleWindow(moduleKey: ModuleKey) {
         win.capacity.width === 1 && win.capacity.height === 1
           ? null
           : [win.capacity.width, win.capacity.height],
+      fullscreen,
       order,
     });
     // Only the main window owns the set of duplicate windows; a duplicate
@@ -725,7 +733,7 @@ export function useModuleWindow(moduleKey: ModuleKey) {
     }
     // JSON-serialize to avoid effect churn from fresh object identities.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moduleKey, JSON.stringify(win), JSON.stringify(order), enabled, displayVersion]);
+  }, [moduleKey, JSON.stringify(win), JSON.stringify(order), enabled, displayVersion, fullscreen]);
 
   // `window_apply` only moves a window when manual X/Y are set, so switching
   // the target display must explicitly re-run the native placement for the

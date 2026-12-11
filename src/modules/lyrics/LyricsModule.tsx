@@ -8,7 +8,8 @@ import {
 } from "../../store/settings";
 import { dragHandle } from "../../lib/drag";
 import { useHitRegion } from "../../lib/hitRegion";
-import { invoke, type MediaInfo } from "../../lib/bridge";
+import { hasTauri, invoke, type MediaInfo } from "../../lib/bridge";
+import { listen } from "@tauri-apps/api/event";
 
 /** One lyric row; `ms` is -1 for unsynced (plain) lyrics. */
 export interface LyricLine {
@@ -26,75 +27,6 @@ interface TrackRef {
 const LRCLIB = "https://lrclib.net/api";
 /** A failed lookup is not cached; retry the same track after this pause. */
 const RETRY_MS = 20_000;
-
-type EmojiFx =
-  | "pop"
-  | "beat"
-  | "bloom"
-  | "flicker"
-  | "bounce"
-  | "twinkle"
-  | "wobble"
-  | "drift";
-
-/**
- * Emoji families get their own pop motion in the animation overlay: hearts beat,
- * flowers bloom, fire flickers, notes bounce, stars twinkle, faces wobble and
- * water or clouds drift upward. Anything unmapped uses the plain pop.
- */
-const EMOJI_FX: Record<string, EmojiFx> = {
-  "❤️": "beat",
-  "💖": "beat",
-  "💔": "beat",
-  "💋": "beat",
-  "🌸": "bloom",
-  "🌹": "bloom",
-  "🌱": "bloom",
-  "🍂": "bloom",
-  "🌅": "bloom",
-  "🌇": "bloom",
-  "🔥": "flicker",
-  "⚡": "flicker",
-  "⛈️": "flicker",
-  "☀️": "flicker",
-  "🌞": "flicker",
-  "🎵": "bounce",
-  "🎶": "bounce",
-  "🎤": "bounce",
-  "🎸": "bounce",
-  "💃": "bounce",
-  "🎉": "bounce",
-  "🌊": "drift",
-  "🌧️": "drift",
-  "☁️": "drift",
-  "❄️": "drift",
-  "💨": "drift",
-  "💧": "drift",
-  "🕊️": "drift",
-  "🐦": "drift",
-  "⭐": "twinkle",
-  "✨": "twinkle",
-  "💭": "twinkle",
-  "🌙": "twinkle",
-  "♾️": "twinkle",
-  "😢": "wobble",
-  "😭": "wobble",
-  "😔": "wobble",
-  "😖": "wobble",
-  "😨": "wobble",
-  "😊": "wobble",
-  "😂": "wobble",
-  "😴": "wobble",
-  "😇": "wobble",
-  "😈": "wobble",
-  "💀": "wobble",
-  "👻": "wobble",
-  "🙏": "wobble",
-};
-
-function emojiFx(glyph: string): EmojiFx {
-  return EMOJI_FX[glyph] ?? "pop";
-}
 
 type WordFx =
   | "pulse"
@@ -377,7 +309,7 @@ export function decorateWords(
       parts.push(
         text.slice(last, at),
         match[0],
-        <span key={at} className="lyrics-emoji" data-emoji={glyph} data-fx={emojiFx(glyph)}>
+        <span key={at} className="lyrics-emoji">
           {glyph}
         </span>,
       );
@@ -421,7 +353,7 @@ export function decorateWords(
       >
         {chunk}
         {glyph && (
-          <span className="lyrics-emoji" data-emoji={glyph} data-fx={emojiFx(glyph)}>
+          <span className="lyrics-emoji">
             {glyph}
           </span>
         )}
@@ -636,6 +568,7 @@ export function LyricsModule() {
   useHitRegion(".lyrics-root", 18, 8);
 
   const [track, setTrack] = useState<MediaInfo | null>(null);
+  const [art, setArt] = useState<string | null>(null);
   const [lines, setLines] = useState<LyricLine[] | null>(null);
   const [temporary, setTemporary] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -680,6 +613,25 @@ export function LyricsModule() {
   const title = track?.title ?? "";
   const artist = track?.artist ?? "";
   const durationMs = track?.durationMs ?? 0;
+
+  // The album art arrives from SMTC a moment after the track info, and it is
+  // large, so it is asked for once per track (plus one late retry) rather
+  // than polled with the position.
+  useEffect(() => {
+    setArt(null);
+    if (!trackKey || !hasTauri()) return;
+    let cancelled = false;
+    const load = () =>
+      void invoke<{ dataUrl?: string } | null>("get_media_art").then((art) => {
+        if (!cancelled && art?.dataUrl) setArt(art.dataUrl);
+      });
+    load();
+    const id = window.setTimeout(load, 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(id);
+    };
+  }, [trackKey]);
 
   useEffect(() => {
     if (!title) {
@@ -740,7 +692,25 @@ export function LyricsModule() {
       .map((line, offset) => ({ line, index: start + offset, active }));
   }, [lines, synced, active, lyrics.lines]);
 
-  const drag = draggable ? { onPointerDown: dragHandle, title: "Drag to move" } : {};
+  // Fullscreen covers the display chosen in Settings, so it is not a draggable
+  // card there; the windowed module keeps its drag handle.
+  const fullscreen = lyrics.fullscreen;
+  const drag =
+    draggable && !fullscreen ? { onPointerDown: dragHandle, title: "Drag to move" } : {};
+
+  // Esc leaves the stage so the Settings window can be reached again. The
+  // click-through overlay never takes keyboard focus, so Esc is registered as a
+  // system shortcut on the native side while fullscreen.
+  const update = useSettings((s) => s.update);
+  useEffect(() => {
+    if (!fullscreen || !hasTauri()) return;
+    const unlisten = listen("aura:lyrics-exit-fullscreen", () => {
+      update({ lyrics: { fullscreen: false } });
+    });
+    return () => {
+      void unlisten.then((off) => off());
+    };
+  }, [fullscreen, update]);
   const bgStyle = { ...moduleBackground(lyrics.bgTransparency), color: lyrics.textColor || undefined };
   // Every text-style value is a CSS custom property, so a change repaints the
   // lines without rebuilding the markup.
@@ -817,9 +787,37 @@ export function LyricsModule() {
       data-align={lyrics.align}
       data-glow={text.glow ? "on" : "off"}
       data-motion={lyrics.animation ? "on" : "off"}
+      data-fullscreen={fullscreen ? "on" : "off"}
+      data-synced={synced ? "on" : "off"}
+      data-playing={track?.status === "playing" ? "on" : "off"}
       style={{ ...bgStyle, ...textStyle }}
       {...drag}
     >
+      {fullscreen && art && (
+        // The album's own colours, blurred into the room behind everything
+        // else, so every song lights the stage differently.
+        <div
+          key={track?.trackKey || art}
+          className="lyrics-art"
+          aria-hidden="true"
+          style={{ backgroundImage: `url("${art}")` }}
+        />
+      )}
+      {fullscreen && (
+        // The stage lights: auroras drift behind the text and the halo swells
+        // with the beat while the track plays. Paused media still shows them,
+        // it just stops the motion.
+        <div className="lyrics-ambient" aria-hidden="true">
+          <span className="lyrics-floor" />
+          <span className="lyrics-wash" />
+          <span className="lyrics-orb lyrics-orb-a" />
+          <span className="lyrics-orb lyrics-orb-b" />
+          <span className="lyrics-orb lyrics-orb-c" />
+          <span className="lyrics-beam" />
+          <span className="lyrics-beat" />
+          <span className="lyrics-dust" />
+        </div>
+      )}
       {track && (lyrics.showTitle || lyrics.showArtist) && (
         <div className="lyrics-head">
           {lyrics.showTitle && <span className="lyrics-title">{track.title}</span>}

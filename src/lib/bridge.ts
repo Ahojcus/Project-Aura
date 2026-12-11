@@ -77,6 +77,7 @@ export interface SystemSnapshot {
   diskUsedGb: number;
   diskTotalGb: number;
   cpuTempC: number | null;
+  gpuTempC: number | null;
   uptimeSecs: number;
 }
 
@@ -96,13 +97,20 @@ export interface AppInfo {
 }
 
 export function formatRate(bps: number): string {
-  if (bps <= 0) return "0 B/s";
-  if (bps >= 1_048_576) return `${(bps / 1_048_576).toFixed(1)} MB/s`;
-  if (bps >= 1_024) return `${(bps / 1_024).toFixed(0)} KB/s`;
-  return `${Math.round(bps)} B/s`;
+  if (!Number.isFinite(bps) || bps <= 0) return "0 B/s";
+  // The number before the unit is at most three characters wide ("9.9" or
+  // "999"), so it fits the status bar's 3ch column and the unit never moves.
+  const small = (value: number) => (value < 9.95 ? value.toFixed(1) : String(Math.round(value)));
+  if (bps < 1_000) return `${Math.round(bps)} B/s`;
+  const kb = bps / 1_024;
+  if (kb < 999.5) return `${small(kb)} KB/s`;
+  const mb = bps / 1_048_576;
+  if (mb < 999.5) return `${small(mb)} MB/s`;
+  return `${(bps / 1_073_741_824).toFixed(1)} GB/s`;
 }
 
 export function formatTime(ms: number): string {
+  if (!Number.isFinite(ms)) return "0:00";
   const total = Math.max(0, Math.floor(ms / 1000));
   const m = Math.floor(total / 60);
   const s = total % 60;
@@ -110,6 +118,7 @@ export function formatTime(ms: number): string {
 }
 
 export function formatAgo(atMs: number): string {
+  if (!Number.isFinite(atMs)) return "now";
   const s = Math.max(0, (Date.now() - atMs) / 1000);
   if (s < 60) return "now";
   if (s < 3600) return `${Math.floor(s / 60)}m`;

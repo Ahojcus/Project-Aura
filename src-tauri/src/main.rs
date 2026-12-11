@@ -6,6 +6,7 @@ mod audio;
 mod bluetooth;
 mod commands;
 mod downloads;
+mod gpu;
 mod media;
 mod monit;
 mod wallpaper_win;
@@ -86,7 +87,7 @@ fn main() {
             // On a sign-in launch the settings panel is shown by the settle
             // thread; a normal launch should open immediately as before.
             if !launched_at_signin {
-                show_settings(app.handle());
+                commands::show_settings(app.handle());
             }
             Ok(())
         })
@@ -215,7 +216,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open-settings" => {
-                show_settings(app);
+                commands::show_settings(app);
             }
             "quit" => app.exit(0),
             _ => {}
@@ -227,19 +228,11 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
                 ..
             } = event
             {
-                show_settings(tray.app_handle());
+                commands::show_settings(tray.app_handle());
             }
         })
         .build(app);
     Ok(())
-}
-
-fn show_settings(app: &tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("settings") {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
-    }
 }
 
 /// At sign-in, Explorer and the monitor topology can take a few seconds to
@@ -278,7 +271,7 @@ fn spawn_startup_settle(app: tauri::AppHandle, autostart: bool) {
         let _ = app.emit("aura:startup-settled", ());
         let _ = app.emit("aura:displays-changed", ());
         if autostart {
-            show_settings(&app);
+            commands::show_settings(&app);
         }
     });
 }

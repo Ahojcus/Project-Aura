@@ -1,7 +1,7 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 #[cfg(windows)]
@@ -141,19 +141,89 @@ pub fn toggle_settings(app: AppHandle) {
         if visible && matches!(w.is_focused(), Ok(true)) {
             let _ = w.hide();
         } else {
-            let _ = w.show();
-            let _ = w.unminimize();
-            let _ = w.set_focus();
+            show_settings(&app);
         }
     }
 }
 
-fn show_settings(app: &AppHandle) {
+/// The Settings panel is the way back into the app while a fullscreen lyrics
+/// stage owns a display, so opening it must lift it above the stage — even
+/// when the Esc shortcut cannot be registered. The stage's own band, rect and
+/// look are never touched; the panel rejoins the normal band again when the
+/// stage ends (see `drop_settings_above_stage`).
+pub(crate) fn show_settings(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("settings") {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+        raise_settings_above_stage(app);
     }
+}
+
+/// Whether the Settings panel has been lifted into the topmost band because a
+/// fullscreen lyrics stage is up, so it can be put back exactly once.
+static SETTINGS_ABOVE_STAGE: AtomicBool = AtomicBool::new(false);
+
+/// Bring the Settings panel above a fullscreen lyrics stage. A stage assigned
+/// to the always-on-top layer would draw over the panel and leave it
+/// unreachable, so the panel joins that layer just above the stage while the
+/// stage is up. A hidden stage or panel needs nothing.
+fn raise_settings_above_stage(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        if !fullscreen_rects().lock().unwrap().contains_key("lyrics") {
+            return;
+        }
+        let Some(stage) = app.get_webview_window("lyrics") else { return };
+        if !matches!(stage.is_visible(), Ok(true)) {
+            return;
+        }
+        let Some(settings) = app.get_webview_window("settings") else { return };
+        if !matches!(settings.is_visible(), Ok(true)) {
+            return;
+        }
+        let Some(hwnd) = hwnd_of(&settings) else { return };
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
+            SWP_NOOWNERZORDER, SWP_NOSIZE, WS_EX_TOPMOST,
+        };
+        // Only a stage in the always-on-top band can outrank the focused
+        // panel; a normal stage already sinks below it, so it needs nothing.
+        let Some(stage_hwnd) = hwnd_of(&stage) else { return };
+        let ex = unsafe { GetWindowLongPtrW(stage_hwnd, GWL_EXSTYLE) };
+        if ex & (WS_EX_TOPMOST.0 as isize) == 0 {
+            return;
+        }
+        SETTINGS_ABOVE_STAGE.store(true, Ordering::Relaxed);
+        // HWND_TOPMOST puts the panel at the top of the always-on-top band,
+        // above the stage, without moving or resizing it.
+        let _ = unsafe {
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+            )
+        };
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+/// Return the Settings panel to the normal band once no fullscreen lyrics
+/// stage is up any more.
+fn drop_settings_above_stage(app: &AppHandle) {
+    #[cfg(windows)]
+    if SETTINGS_ABOVE_STAGE.swap(false, Ordering::Relaxed) {
+        if let Some(settings) = app.get_webview_window("settings") {
+            clear_topmost(&settings);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = app;
 }
 
 /// Reveal a wallpaper webview as an actual desktop backdrop. Keeping it as a
@@ -220,21 +290,36 @@ pub fn set_module_visible(
         return;
     };
     let target = resolve_monitor(&app, monitor);
+    // A fullscreen stage owns its display. Re-showing it (module toggle,
+    // hotplug) restores the stage rect on the display that is actually
+    // connected — the saved one can be unplugged, in which case the stage
+    // falls back to the primary display instead of the manual X/Y (which
+    // would leave a monitor-sized window partly off-screen).
+    let stage = fullscreen_rects().lock().unwrap().contains_key(&label);
     if visible {
-        match (x, y) {
-            (Some(x), Some(y)) => {
-                if let Some(mon) = target.as_ref() {
-                    // Manual coordinates are logical px within the chosen display.
-                    let scale = mon.scale_factor();
-                    let _ = window.set_position(tauri::PhysicalPosition::new(
-                        mon.position().x + (x * scale).round() as i32,
-                        mon.position().y + (y * scale).round() as i32,
-                    ));
-                }
+        if stage {
+            if let Some(mon) = target.as_ref() {
+                let size = mon.size();
+                let rect = (mon.position().x, mon.position().y, size.width, size.height);
+                fullscreen_rects().lock().unwrap().insert(label.clone(), rect);
+                apply_fullscreen_rect(&window, rect);
             }
-            _ => {
-                if let Some(mon) = target.as_ref() {
-                    position_module_window(&app, &label, &window, mon);
+        } else {
+            match (x, y) {
+                (Some(x), Some(y)) => {
+                    if let Some(mon) = target.as_ref() {
+                        // Manual coordinates are logical px within the chosen display.
+                        let scale = mon.scale_factor();
+                        let _ = window.set_position(tauri::PhysicalPosition::new(
+                            mon.position().x + (x * scale).round() as i32,
+                            mon.position().y + (y * scale).round() as i32,
+                        ));
+                    }
+                }
+                _ => {
+                    if let Some(mon) = target.as_ref() {
+                        position_module_window(&app, &label, &window, mon);
+                    }
                 }
             }
         }
@@ -243,6 +328,13 @@ pub fn set_module_visible(
         // emptied title are put back here.
         #[cfg(windows)]
         strip_caption(&window);
+        // A fullscreen stage sized while still hidden gained Windows' invisible
+        // frame margin (16 px wider/taller than the display). Now that the
+        // borderless style is applied, re-assert the exact display rect.
+        #[cfg(windows)]
+        if let Some(rect) = fullscreen_rects().lock().unwrap().get(&label).copied() {
+            apply_fullscreen_rect(&window, rect);
+        }
         // Re-reveal must not reshuffle the stack: re-apply the module's
         // remembered level, then restack its whole band so the sidebar
         // priority (not activation recency) decides who is on top.
@@ -261,6 +353,10 @@ pub fn set_module_visible(
         }
     } else {
         let _ = window.hide();
+        // A hidden stage covers nothing, so the panel rejoins its band.
+        if base_label(&label) == "lyrics" {
+            drop_settings_above_stage(&app);
+        }
     }
     // Per-display duplicates follow the main window's visibility.
     if base_label(&label) == label.as_str() {
@@ -405,6 +501,8 @@ pub fn window_apply(
     // band change happens, same-level modules are restacked so priority #1
     // truly draws above the others instead of activation recency deciding.
     order: Option<Vec<String>>,
+    // Settings › Lyrics › Fullscreen: fill the display chosen for the module.
+    fullscreen: Option<bool>,
 ) {
     // Never run native stacking or monitor lookups for wallpaper windows on
     // the startup path. They deadlock the event loop on this Windows setup.
@@ -434,29 +532,58 @@ pub fn window_apply(
         }
     }
     let target_monitor = resolve_monitor(&app, monitor);
-    if let (Some(x), Some(y)) = (x, y) {
+    // The fullscreen lyrics stage fills exactly the display chosen for the
+    // lyrics module. Per-display duplicates (labels with a monitor suffix)
+    // keep their own windowed geometry, so only one display is covered.
+    let lyrics_card = base_label(&label) == "lyrics" && label_monitor(&label).is_none();
+    let fullscreen = fullscreen.unwrap_or(false) && lyrics_card;
+    if fullscreen {
         if let Some(mon) = target_monitor.as_ref() {
-            // Manual coordinates are logical px within the chosen display.
-            let scale = mon.scale_factor();
-            let px = mon.position().x + (x * scale).round() as i32;
-            let py = mon.position().y + (y * scale).round() as i32;
-            let _ = w.set_position(tauri::PhysicalPosition::new(px, py));
-            #[cfg(windows)]
-            if matches!(base_label(&label), "notch" | "statusbar") {
-                if let Ok(mut geom) = notch_geometry().lock() {
-                    if let Some(slot) = geom.get_mut(&label) {
-                        slot.0 = px;
-                        slot.1 = py;
+            let size = mon.size();
+            let rect = (mon.position().x, mon.position().y, size.width, size.height);
+            fullscreen_rects().lock().unwrap().insert(label.clone(), rect);
+            apply_fullscreen_rect(&w, rect);
+            set_lyrics_stage_escape(&app, true);
+        }
+    } else {
+        // Turning fullscreen off restores the small lyrics card before the
+        // placement below, so it measures the windowed size, not the monitor's.
+        if lyrics_card {
+            fullscreen_rects().lock().unwrap().remove(&label);
+            set_lyrics_stage_escape(&app, false);
+            drop_settings_above_stage(&app);
+            let (ws, hs) = capacity.unwrap_or((1.0, 1.0));
+            if let Some((_, dw, dh)) = DEFAULT_SIZES.iter().find(|(l, _, _)| *l == "lyrics") {
+                let _ = w.set_size(tauri::LogicalSize::new(
+                    (dw * ws.clamp(0.4, 2.0)).round(),
+                    (dh * hs.clamp(0.4, 2.0)).round(),
+                ));
+            }
+        }
+        if let (Some(x), Some(y)) = (x, y) {
+            if let Some(mon) = target_monitor.as_ref() {
+                // Manual coordinates are logical px within the chosen display.
+                let scale = mon.scale_factor();
+                let px = mon.position().x + (x * scale).round() as i32;
+                let py = mon.position().y + (y * scale).round() as i32;
+                let _ = w.set_position(tauri::PhysicalPosition::new(px, py));
+                #[cfg(windows)]
+                if matches!(base_label(&label), "notch" | "statusbar") {
+                    if let Ok(mut geom) = notch_geometry().lock() {
+                        if let Some(slot) = geom.get_mut(&label) {
+                            slot.0 = px;
+                            slot.1 = py;
+                        }
                     }
                 }
             }
+        } else if let Some(mon) = target_monitor.as_ref() {
+            // A saved monitor with no manual X/Y still has to be restored. The
+            // generic window_apply path used to ignore monitor-only settings, so
+            // clock/todo fell back to their primary-display startup position after
+            // every restart.
+            position_module_window(&app, &label, &w, mon);
         }
-    } else if let Some(mon) = target_monitor.as_ref() {
-        // A saved monitor with no manual X/Y still has to be restored. The
-        // generic window_apply path used to ignore monitor-only settings, so
-        // clock/todo fell back to their primary-display startup position after
-        // every restart.
-        position_module_window(&app, &label, &w, mon);
     }
     if label == "wallpaper" || label.starts_with("wallpaper_") {
         // The wallpaper is never interactive; WS_EX_TRANSPARENT/NOACTIVATE is
@@ -467,7 +594,9 @@ pub fn window_apply(
         let _ = w.set_ignore_cursor_events(ct);
         let _ = w.set_focusable(!ct);
     }
-    if let Some((ws, hs)) = capacity {
+    // The lyrics card was sized above, also when it just left fullscreen; only
+    // duplicates and the other modules resize here.
+    if let Some((ws, hs)) = capacity.filter(|_| !fullscreen && !lyrics_card) {
         let base = base_label(&label);
         if let Some((_, dw, dh)) = DEFAULT_SIZES.iter().find(|(l, _, _)| *l == base) {
             let nw = (dw * ws.clamp(0.4, 2.0)).round();
@@ -509,6 +638,9 @@ fn apply_level(app: &AppHandle, window: &tauri::WebviewWindow, level: &str) {
             let _ = window.set_always_on_top(true);
             #[cfg(windows)]
             set_noactivate(window, false);
+            // A fullscreen lyrics stage rising into this band must never end
+            // up drawn over the Settings panel.
+            raise_settings_above_stage(app);
         }
         "normal" => {
             let is_wallpaper = is_wallpaper_window(app, window);
@@ -699,6 +831,163 @@ fn levels() -> &'static Mutex<std::collections::HashMap<String, String>> {
     MODULE_LEVELS_CELL.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
 }
 
+/// Exact display rect of each fullscreen module (logical-free physical pixels).
+/// A fullscreen window sized before its first show still carries Windows'
+/// invisible frame margin, which grew the stage past the display edges; the
+/// show path re-asserts this rect once the borderless style has landed.
+static FULLSCREEN_RECTS_CELL: std::sync::OnceLock<
+    Mutex<std::collections::HashMap<String, (i32, i32, u32, u32)>>,
+> = std::sync::OnceLock::new();
+
+fn fullscreen_rects() -> &'static Mutex<std::collections::HashMap<String, (i32, i32, u32, u32)>> {
+    FULLSCREEN_RECTS_CELL.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+}
+
+fn apply_fullscreen_rect(window: &tauri::WebviewWindow, rect: (i32, i32, u32, u32)) {
+    let (x, y, w, h) = rect;
+    let _ = window.set_size(tauri::PhysicalSize::new(w.max(1), h.max(1)));
+    let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+}
+
+/// Whether a full-display lyrics stage is on screen and waiting for Esc.
+static LYRICS_STAGE_ESCAPE: AtomicBool = AtomicBool::new(false);
+
+/// The stage is click-through and never takes keyboard focus, so an ordinary
+/// key listener could not see Esc. While the stage is up, Esc is registered as
+/// a system shortcut instead; the frontend leaves fullscreen when it fires.
+/// The app handle the low-level Esc hook emits its exit event through.
+#[cfg(windows)]
+static LYRICS_HOOK_APP: Mutex<Option<AppHandle>> = Mutex::new(None);
+
+/// Thread running the low-level Esc hook, so ending fullscreen can stop it.
+#[cfg(windows)]
+static ESC_HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
+
+/// True while the pointer is over the display the fullscreen stage fills.
+#[cfg(windows)]
+fn cursor_on_stage() -> bool {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+
+    // The hook may fire while a window apply holds the rect map; missing the
+    // stage for one key press is harmless, blocking the input thread is not.
+    let Ok(rects) = fullscreen_rects().try_lock().map(|r| r.clone()) else {
+        return false;
+    };
+    let Some(&(x, y, width, height)) = rects.get("lyrics") else {
+        return false;
+    };
+    let mut pos = POINT::default();
+    if unsafe { GetCursorPos(&mut pos) }.is_err() {
+        return false;
+    }
+    pos.x >= x
+        && pos.y >= y
+        && pos.x < x + width as i32
+        && pos.y < y + height as i32
+}
+
+/// Observe Esc system-wide while leaving it to the focused app. A registered
+/// shortcut would swallow Esc in every game; this hook only acts when the user
+/// points at the stage's display, so a game keeps its Esc and the stage is
+/// left on purpose (cursor on its display) rather than by accident.
+#[cfg(windows)]
+unsafe extern "system" fn lyrics_esc_hook(
+    code: i32,
+    wparam: windows::Win32::Foundation::WPARAM,
+    lparam: windows::Win32::Foundation::LPARAM,
+) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::Foundation::LRESULT;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CallNextHookEx, HHOOK, KBDLLHOOKSTRUCT, LLKHF_INJECTED, WM_KEYDOWN, WM_SYSKEYDOWN,
+    };
+
+    // VK_ESCAPE, spelled here so the hook needs no extra input feature.
+    const VK_ESCAPE: u32 = 0x1B;
+
+    if code >= 0
+        && LYRICS_STAGE_ESCAPE.load(Ordering::Relaxed)
+        && matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN)
+    {
+        let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
+        let synthetic = info.flags.0 & LLKHF_INJECTED.0 != 0;
+        if info.vkCode == VK_ESCAPE && !synthetic && cursor_on_stage() {
+            let app = LYRICS_HOOK_APP.lock().ok().and_then(|slot| slot.clone());
+            if let Some(app) = app {
+                let stage = app.get_webview_window("lyrics");
+                if matches!(stage.map(|w| w.is_visible()), Some(Ok(true))) {
+                    let _ = app.emit("aura:lyrics-exit-fullscreen", ());
+                    // The user is pointing at the stage, so this Esc is the
+                    // stage's and nothing behind it should also act on it.
+                    return LRESULT(1);
+                }
+            }
+        }
+    }
+    unsafe { CallNextHookEx(HHOOK(std::ptr::null_mut()), code, wparam, lparam) }
+}
+
+fn set_lyrics_stage_escape(app: &AppHandle, active: bool) {
+    if LYRICS_STAGE_ESCAPE.swap(active, Ordering::Relaxed) == active {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        if let Ok(mut slot) = LYRICS_HOOK_APP.lock() {
+            *slot = active.then(|| app.clone());
+        }
+        if !active {
+            // Wake the hook thread; it unhooks and exits.
+            let tid = ESC_HOOK_THREAD.swap(0, Ordering::Relaxed);
+            if tid != 0 {
+                use windows::Win32::Foundation::{LPARAM, WPARAM};
+                use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
+                let _ = unsafe { PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0)) };
+            }
+            return;
+        }
+        // A low-level hook is called on the thread that installed it, so it
+        // needs its own message pump: the app's event loop must stay free.
+        std::thread::spawn(|| {
+            use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+            use windows::Win32::System::Threading::GetCurrentThreadId;
+            use windows::Win32::UI::WindowsAndMessaging::{
+                GetMessageW, SetWindowsHookExW, MSG, WH_KEYBOARD_LL,
+            };
+
+            let tid = unsafe { GetCurrentThreadId() };
+            ESC_HOOK_THREAD.store(tid, Ordering::Relaxed);
+            let module = unsafe { GetModuleHandleW(None) }.ok();
+            let hook = unsafe {
+                SetWindowsHookExW(
+                    WH_KEYBOARD_LL,
+                    Some(lyrics_esc_hook),
+                    module
+                        .map(|m| windows::Win32::Foundation::HINSTANCE(m.0))
+                        .unwrap_or_default(),
+                    0,
+                )
+            };
+            let Ok(hook) = hook else {
+                eprintln!("Aura: lyrics stage Esc hook failed: {:?}", std::io::Error::last_os_error());
+                return;
+            };
+            let mut msg = MSG::default();
+            let mut running = true;
+            // Blocks until set_lyrics_stage_escape posts WM_QUIT. The hook
+            // belongs to this thread, so exiting also releases it.
+            while running {
+                let got = unsafe { GetMessageW(&mut msg, None, 0, 0) };
+                running = got.as_bool();
+            }
+            let _ = hook;
+        });
+        return;
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
 /// Last requested visibility for each wallpaper window. Delayed show threads
 /// must consult this so a fast hide is not undone 350ms later.
 static WALLPAPER_VISIBILITY_CELL: std::sync::OnceLock<Mutex<std::collections::HashMap<String, bool>>> =
@@ -778,6 +1067,9 @@ fn band_restack(app: &AppHandle, level: &str, order: &[String]) {
             }
         }
     }
+    // Restacking a fullscreen stage into the topmost band must leave the
+    // Settings panel above it.
+    raise_settings_above_stage(app);
 }
 
 #[cfg(not(windows))]
@@ -1958,9 +2250,12 @@ pub const SETTINGS_DEFAULT_COMBOS: [&str; 3] = ["ctrl+shift+,", "ctrl+shift+=", 
 static CUSTOM_COMBO: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn on_global_shortcut(app: &AppHandle, _shortcut: &str, state: ShortcutState) {
-    if state == ShortcutState::Pressed {
-        show_settings(app);
+    if state != ShortcutState::Pressed {
+        return;
     }
+    // Esc is observed by the stage's own hook (see `lyrics_esc_hook`) so a
+    // game keeps it; the registered shortcuts only open the panel.
+    show_settings(app);
 }
 
 /// Apply the user's "open settings" hotkey configuration from Settings:

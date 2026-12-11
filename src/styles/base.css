@@ -1059,6 +1059,47 @@ select {
   border-color: transparent;
 }
 
+/* A value that changes width (a rate, a percentage, a battery level) keeps
+   its column so the chips around it never move. Three characters fit the
+   common values; `.w2` and `.w4` set the other boxes. The numbers below hold
+   the widest value in every bar font, measured in `ch`, so the boxes stay
+   correct when the font or its size changes. */
+.sb-num {
+  display: inline-block;
+  min-width: 3ch;
+  text-align: right;
+}
+
+/* Two digits ("99") are 2.02ch in the widest font. */
+.sb-num.w2 {
+  min-width: 2.1ch;
+}
+
+/* The battery and Bluetooth level: "100%" is 4.68ch in the widest font
+   (Palatino). There is no charge bolt to reserve space for. */
+.sb-num.w4 {
+  min-width: 4.8ch;
+}
+
+/* A fixed, left-aligned box for the network unit. "MB/s" is 4.60ch in the
+   widest font, so a 4ch box used to grow when a fast download began. */
+.sb-slot {
+  display: inline-block;
+  min-width: 4.7ch;
+}
+
+/* The temperature: "100°C" is 5.22ch in the widest font. */
+.sb-slot.sb-temp {
+  min-width: 5.4ch;
+}
+
+/* "Pause" and "Play" differ in width; the button keeps one slot so the bar
+   does not shift when playback stops. */
+.sb-label.sb-action {
+  min-width: 34px;
+  text-align: left;
+}
+
 .sb-label {
   color: var(--muted);
   font-size: 9px;
@@ -1068,10 +1109,19 @@ select {
 }
 
 .sb-track {
-  max-width: 180px;
+  /* Fixed, not max: a shorter song or window title must not resize the chip.
+     Left aligned so each new title starts at the same place in its slot. */
+  width: 160px;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Song titles are usually shorter than window titles, so they get a smaller
+   slot: less empty space inside the chip, still no resize between tracks. */
+.sb-track.sb-song {
+  width: 110px;
 }
 
 .sb-handle {
@@ -1645,11 +1695,6 @@ body[data-module] [contenteditable="true"] {
 .todo-row.editing input[type="text"] {
   flex: 1 1 120px;
   min-width: 0;
-}
-
-.sb-window {
-  max-width: 320px;
-  overflow: hidden;
 }
 
 @media (max-width: 760px) {
@@ -3391,7 +3436,7 @@ body[data-module="edgelight"] {
 }
 
 .lyrics-line {
-  font-size: calc(15px * var(--lyrics-scale, 1));
+  font-size: calc(var(--lyrics-size, 15px) * var(--lyrics-scale, 1));
   font-family: var(--module-font, inherit);
   font-weight: var(--lyrics-weight, 600);
   font-style: var(--lyrics-italic, normal);
@@ -3413,7 +3458,9 @@ body[data-module="edgelight"] {
 /* The line being sung is a step larger and fully opaque; the context lines
    recede by age so the eye lands on the current one first. */
 .lyrics-line.is-active {
-  font-size: calc(15px * var(--lyrics-scale, 1) * var(--lyrics-active-scale, 1.233));
+  font-size: calc(
+    var(--lyrics-size, 15px) * var(--lyrics-scale, 1) * var(--lyrics-active-scale, 1.233)
+  );
   color: var(--lyrics-active, var(--fg));
   opacity: 1;
 }
@@ -3435,15 +3482,16 @@ body[data-module="edgelight"] {
   -webkit-text-stroke: 0;
 }
 
-/* Optional motion (Settings › Lyrics › Animate words & emoji): the active line
-   eases in word by word, and each emoji pops up 0.25s later, enlarged so it
-   covers part of the text, then fades out of the overlay back into its slot. */
-/* A padded clip box gives the enlarged emoji room to overhang without losing
-   the line's ellipsis; the negative margin keeps the text where it was. */
-.lyrics-root[data-motion="on"] .lyrics-line.is-active {
-  padding: 14px 0;
-  margin: -14px 0;
+/* On the stage the emoji sit slightly smaller than the words and cast a soft
+   shadow, so they read as part of the line rather than outshining it. */
+.lyrics-root[data-fullscreen="on"] .lyrics-emoji {
+  font-size: 0.9em;
+  filter: drop-shadow(0 0.04em 0.06em rgba(0, 0, 0, 0.4));
 }
+
+/* Optional motion (Settings › Lyrics › Animate words & emoji): the active line
+   eases in word by word, and each emoji lifts in just behind its word, then
+   breathes softly in place. */
 
 .lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-word {
   animation: lyrics-word-in 460ms var(--ease) both;
@@ -3463,56 +3511,20 @@ body[data-module="edgelight"] {
 }
 
 .lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji {
-  position: relative;
-  z-index: 2;
-  animation: lyrics-emoji-settle 380ms cubic-bezier(0.18, 1.35, 0.4, 1) 250ms both;
+  /* A spring pop in place: the emoji arrives after its word, swells a little
+     past its size, settles, then breathes slowly for as long as the line is
+     sung. It never covers the text — the pop is the glyph itself. */
+  animation:
+    lyrics-emoji-in 640ms cubic-bezier(0.16, 1.3, 0.35, 1) both,
+    lyrics-emoji-breathe 8s ease-in-out infinite;
+  animation-delay:
+    calc(var(--word-index, 0) * 45ms + 140ms),
+    calc(var(--word-index, 0) * 45ms + 780ms);
 }
 
-/* The enlarged burst is a decorative copy, so the inline emoji stays put while
-   the overlay fades in and out above the text. `translate` holds it centred so
-   every motion only has to animate scale/rotate. */
-.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji::after {
-  content: attr(data-emoji);
-  position: absolute;
-  left: 50%;
-  top: 45%;
-  z-index: 3;
-  font-size: 2em;
-  line-height: 1;
-  pointer-events: none;
-  opacity: 0;
-  translate: -50% -50%;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35));
-  animation: lyrics-emoji-pop 1.15s var(--ease) 250ms both;
-}
-
-/* Emoji families each bring their own motion. */
-.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="beat"]::after {
-  animation-name: lyrics-emoji-beat;
-}
-
-.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="bloom"]::after {
-  animation-name: lyrics-emoji-bloom;
-}
-
-.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="flicker"]::after {
-  animation-name: lyrics-emoji-flicker;
-}
-
-.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="bounce"]::after {
-  animation-name: lyrics-emoji-bounce;
-}
-
-.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="twinkle"]::after {
-  animation-name: lyrics-emoji-twinkle;
-}
-
-.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="wobble"]::after {
-  animation-name: lyrics-emoji-wobble;
-}
-
-.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji[data-fx="drift"]::after {
-  animation-name: lyrics-emoji-drift;
+/* Paused media settles the breath, like the stage's own light. */
+.lyrics-root[data-motion="on"][data-playing="off"] .lyrics-line.is-active .lyrics-emoji {
+  animation-play-state: paused;
 }
 
 @keyframes lyrics-word-in {
@@ -3767,224 +3779,44 @@ body[data-module="edgelight"] {
   }
 }
 
-/* The inline emoji itself just settles into place; the ::after copy does the show. */
-@keyframes lyrics-emoji-settle {
-  from {
-    opacity: 0;
-    scale: 0.4;
-    rotate: -10deg;
-  }
-  to {
-    opacity: 1;
-    scale: 1;
-    rotate: 0deg;
-  }
-}
-
-@keyframes lyrics-emoji-pop {
+/* The spring pop in, the soft halo it leaves and the slow breath after it. */
+@keyframes lyrics-emoji-in {
   0% {
     opacity: 0;
-    scale: 0.35;
-    rotate: -10deg;
-  }
-  55% {
-    opacity: 1;
-    scale: 1.18;
-    rotate: 5deg;
-  }
-  100% {
-    opacity: 0;
-    scale: 1.05;
-    rotate: 0deg;
-  }
-}
-
-/* Hearts: two quick beats before fading. */
-@keyframes lyrics-emoji-beat {
-  0% {
-    opacity: 0;
-    scale: 0.4;
-  }
-  22% {
-    opacity: 1;
-    scale: 1.15;
-  }
-  38% {
-    scale: 0.95;
-  }
-  52% {
-    scale: 1.2;
-  }
-  68% {
-    scale: 1;
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    scale: 1.1;
-  }
-}
-
-/* Flowers: spins open like a bloom. */
-@keyframes lyrics-emoji-bloom {
-  0% {
-    opacity: 0;
-    scale: 0.2;
-    rotate: -120deg;
-  }
-  45% {
-    opacity: 1;
-    scale: 1.15;
-    rotate: 10deg;
-  }
-  70% {
-    scale: 1;
-    rotate: -4deg;
-  }
-  100% {
-    opacity: 0;
-    scale: 1.05;
-    rotate: 0deg;
-  }
-}
-
-/* Fire and light: fast, uneven flicker. */
-@keyframes lyrics-emoji-flicker {
-  0% {
-    opacity: 0;
-    scale: 0.6;
-  }
-  18% {
-    opacity: 1;
-    scale: 1.1;
-  }
-  34% {
-    opacity: 0.6;
-    scale: 0.95;
-    rotate: -4deg;
-  }
-  50% {
-    opacity: 1;
-    scale: 1.15;
-    rotate: 3deg;
-  }
-  66% {
-    opacity: 0.75;
-    scale: 1;
-  }
-  82% {
-    opacity: 1;
-    scale: 1.1;
-    rotate: -2deg;
-  }
-  100% {
-    opacity: 0;
-    scale: 1.15;
-  }
-}
-
-/* Music and party: squash-and-stretch bounce. */
-@keyframes lyrics-emoji-bounce {
-  0% {
-    opacity: 0;
-    scale: 0.5;
-  }
-  28% {
-    opacity: 1;
-    scale: 1.16 0.86;
-  }
-  48% {
-    scale: 0.9 1.16;
-  }
-  68% {
-    scale: 1.06 0.95;
-  }
-  100% {
-    opacity: 0;
-    scale: 1;
-  }
-}
-
-/* Stars and dreams: sparkle with a second flash. */
-@keyframes lyrics-emoji-twinkle {
-  0% {
-    opacity: 0;
-    scale: 0.4;
-    rotate: -20deg;
-  }
-  24% {
-    opacity: 1;
-    scale: 1.2;
-    rotate: 8deg;
-  }
-  44% {
-    opacity: 0.45;
-    scale: 1;
-  }
-  62% {
-    opacity: 1;
-    scale: 1.15;
-  }
-  100% {
-    opacity: 0;
-    scale: 1;
-    rotate: 0deg;
-  }
-}
-
-/* Faces: a playful side-to-side wobble. */
-@keyframes lyrics-emoji-wobble {
-  0% {
-    opacity: 0;
-    scale: 0.5;
+    scale: 0.58;
+    translate: 0 0.22em;
     rotate: -12deg;
   }
-  28% {
+  35% {
     opacity: 1;
-    scale: 1.1;
-    rotate: 10deg;
   }
-  48% {
-    rotate: -8deg;
-  }
-  68% {
-    rotate: 6deg;
+  66% {
+    scale: 1.12;
+    translate: 0 0;
+    rotate: 3deg;
   }
   100% {
-    opacity: 0;
+    opacity: 1;
     scale: 1;
+    translate: 0 0;
     rotate: 0deg;
   }
 }
 
-/* Water, clouds and birds: rises and fades away. */
-@keyframes lyrics-emoji-drift {
-  0% {
-    opacity: 0;
-    scale: 0.5;
-    translate: -50% -40%;
-  }
-  30% {
-    opacity: 1;
-    scale: 1.05;
-    translate: -50% -65%;
-  }
-  70% {
-    opacity: 0.85;
-    scale: 1.1;
-    translate: -50% -95%;
-  }
+@keyframes lyrics-emoji-breathe {
+  0%,
   100% {
-    opacity: 0;
-    scale: 1.15;
-    translate: -50% -125%;
+    scale: 1;
+  }
+  50% {
+    scale: 1.06;
   }
 }
+
 
 @media (prefers-reduced-motion: reduce) {
   .lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-word,
-  .lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji,
-  .lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji::after {
+  .lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji {
     animation: none;
   }
 }
@@ -3999,6 +3831,726 @@ body[data-module="edgelight"] {
 
 .lyrics-root[data-align="center"] .lyrics-line {
   text-align: center;
+}
+
+/* ------------------------------------------------- lyrics fullscreen stage */
+
+/* Settings › Lyrics › Fullscreen fills the display chosen for the module with a
+   dark stage: slow aurora light drifts behind the lines and a soft halo beats
+   with the track, while the lyrics glide between lines instead of swapping. The
+   lines also get the room to wrap. Paused media settles the motion, and all of
+   this is scoped to the fullscreen mode only. */
+.lyrics-root[data-fullscreen="on"] {
+  isolation: isolate;
+  gap: 20px;
+  padding: 7vh 7vw 8vh;
+  border: 0;
+  border-radius: 0;
+  /* The stage picks its own base size; the font-size slider still scales it. */
+  --lyrics-size: clamp(26px, 4.2vh + 0.9vw, 64px);
+  /* The windowed card can afford an extreme font scale; on a full stage the
+     same multiplier would push long lines to four rows, so it is dampened. */
+  --stage-scale: calc(0.55 + 0.45 * var(--lyrics-scale, 1));
+  /* Large all-caps need a little more air between the letters than small
+     text; the stage only opens the tracking up, it never closes it. */
+  --stage-tracking: max(0em, calc(var(--lyrics-tracking) + 0.015em));
+  --stage-active: calc(1 + (var(--lyrics-active-scale, 1.233) - 1) * 0.6);
+  /* Warm candlelight: the accent blended toward amber, so even a cool theme
+     feels like a lamp-lit room. */
+  --stage-ink: #f7f2ea;
+  --stage-warm: color-mix(in srgb, #f6b17a 30%, var(--lyrics-glow, var(--accent)));
+  color: var(--stage-ink);
+  animation: lyrics-stage-in 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  background:
+    /* A dim, cool night above the lamp, so the warm light below reads as a
+       lit room instead of a flat brown wash. */
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, #0b0c13 72%, transparent),
+      transparent 44%
+    ),
+    radial-gradient(
+      128% 96% at 50% 118%,
+      color-mix(in srgb, var(--stage-warm) 34%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      76% 64% at 8% -16%,
+      color-mix(in srgb, var(--accent) 12%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      circle at 50% 30%,
+      rgba(25, 20, 18, 0.93),
+      rgba(7, 6, 7, 0.975)
+    );
+  box-shadow: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* A warm hairline at the bottom edge breathes slowly, like a candle. */
+.lyrics-root[data-fullscreen="on"]::before {
+  inset: auto 16% 0;
+  height: 1px;
+  border-radius: 0;
+  background: linear-gradient(90deg, transparent, var(--stage-warm), transparent);
+  opacity: 0.5;
+  animation: lyrics-stage-line 9s ease-in-out infinite;
+}
+
+/* A soft vignette pulls the eye to the middle, and a whisper of grain keeps
+   the dark wash from reading as flat colour. */
+.lyrics-root[data-fullscreen="on"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  /* The shadows fade in over a long distance, so the vignette has no edge
+     of its own — only the corners get quieter. */
+  background-image:
+    radial-gradient(132% 112% at 50% 44%, transparent 58%, rgba(3, 2, 2, 0.48)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 180px 180px;
+  opacity: 0.2;
+  mix-blend-mode: multiply;
+  animation: lyrics-vignette 16s ease-in-out infinite;
+}
+
+.lyrics-root[data-fullscreen="on"] .lyrics-head {
+  position: relative;
+  z-index: 2;
+  justify-content: center;
+  padding-bottom: 0;
+  border-bottom: 0;
+  font-size: clamp(11px, 0.85vh + 0.32vw, 15px);
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--stage-ink) 55%, transparent);
+}
+
+.lyrics-root[data-fullscreen="on"] .lyrics-title {
+  font-size: 1em;
+  letter-spacing: 0.02em;
+  color: var(--stage-ink);
+}
+
+.lyrics-root[data-fullscreen="on"] .lyrics-artist {
+  color: color-mix(in srgb, var(--stage-ink) 68%, transparent);
+}
+
+.lyrics-root[data-fullscreen="on"] .lyrics-body {
+  position: relative;
+  z-index: 2;
+  /* The few visible lines sit in the middle of the room, level with the
+     eye, rather than hanging from the header. */
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0;
+}
+
+/* A narrow reading column keeps long lines from stretching edge to edge. */
+.lyrics-root[data-fullscreen="on"] .lyrics-lines {
+  width: min(1240px, 100%);
+  margin-inline: auto;
+  gap: clamp(18px, 3vh, 40px);
+  animation: lyrics-stage-swap 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* A soft pool of warm light behind the sung line, like a lamp behind the
+   text, breathing slowly so the room never feels static. */
+.lyrics-root[data-fullscreen="on"] .lyrics-body::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: 72vmin;
+  height: 60vmin;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse 50% 50% at 50% 50%,
+    color-mix(in srgb, var(--stage-warm) 16%, transparent),
+    transparent 78%
+  );
+  pointer-events: none;
+  animation: lyrics-spotlight 13s ease-in-out infinite;
+}
+
+.lyrics-root[data-fullscreen="on"] .lyrics-line {
+  font-size: calc(var(--lyrics-size, 15px) * var(--stage-scale) * 0.72);
+  line-height: 1.22;
+  letter-spacing: var(--stage-tracking);
+  position: relative;
+  /* On a big stage the line wraps instead of being cut with an ellipsis. */
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-wrap: balance;
+  color: var(--lyrics-idle, color-mix(in srgb, var(--stage-ink) 32%, transparent));
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.22);
+  /* Only the sung line is fully lit; the neighbours recede like unlit
+     verses, so the eye lands on the line being sung. */
+  opacity: 0.42;
+  transition:
+    color 700ms cubic-bezier(0.16, 1, 0.3, 1),
+    font-size 700ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 700ms cubic-bezier(0.16, 1, 0.3, 1),
+    translate 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lyrics-root[data-fullscreen="on"] .lyrics-line.is-past {
+  opacity: 0.26;
+}
+
+.lyrics-root[data-fullscreen="on"] .lyrics-line.is-next {
+  opacity: 0.56;
+}
+
+/* Plain lyrics have no sung line to single out, so they are read like a poem
+   at a comfortable brightness instead of every line receding. */
+.lyrics-root[data-fullscreen="on"][data-synced="off"] .lyrics-line {
+  opacity: 0.72;
+}
+
+/* The line being sung glows like it is lit from behind, and breathes so
+   slowly it is felt more than seen. */
+.lyrics-root[data-fullscreen="on"] .lyrics-line.is-active {
+  font-size: calc(var(--lyrics-size, 15px) * var(--stage-scale) * var(--stage-active));
+  color: var(--lyrics-active, var(--stage-ink));
+  opacity: 1;
+  translate: 0 -1px;
+  text-shadow:
+    0 0 clamp(14px, 2.6vh, 36px) color-mix(in srgb, var(--stage-warm) 38%, transparent),
+    0 2px 0 rgba(0, 0, 0, 0.18),
+    var(--lyrics-shadow, 0 0 0 transparent);
+  animation: lyrics-stage-breathe 7.5s ease-in-out infinite;
+}
+
+/* A soft band of light slips across the sung line every few seconds, like a
+   passing window. */
+/* A hairline of light under the sung line, like a lit edge to the words. */
+.lyrics-root[data-fullscreen="on"] .lyrics-line.is-active::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -0.16em;
+  width: min(46%, 30ch);
+  height: 2px;
+  translate: -50% 0;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--lyrics-active, var(--stage-warm)) 70%, transparent),
+    transparent
+  );
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.lyrics-root[data-fullscreen="on"] .lyrics-line.is-active::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 36%,
+    color-mix(in srgb, var(--stage-warm) 16%, transparent) 50%,
+    transparent 64%
+  );
+  background-size: 240% 100%;
+  background-position: 130% 0;
+  /* The band fades away before the line's top and bottom, so it reads as
+     light passing over the words, never as a lit rectangle. */
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent,
+    #000 28%,
+    #000 62%,
+    transparent
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent,
+    #000 28%,
+    #000 62%,
+    transparent
+  );
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: lyrics-glint 9s ease-in-out infinite;
+}
+
+/* The stage lights, painted behind the text. */
+.lyrics-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The album's own colours, blurred almost beyond recognition, so the room
+   takes on each song's palette without ever competing with the words. */
+.lyrics-art {
+  position: absolute;
+  inset: -14%;
+  z-index: 0;
+  background-position: center;
+  background-size: cover;
+  /* The cover is washed dark and wide enough that only its mood is left —
+     the room takes the song's colours without the words fighting them. */
+  filter: blur(72px) saturate(170%) brightness(0.38) contrast(1.08);
+  opacity: 0.95;
+  scale: 1.04;
+  pointer-events: none;
+  /* Each new track's cover settles in instead of cutting to a flat colour. */
+  animation:
+    lyrics-art-in 1400ms ease-out both,
+    lyrics-art-breathe 30s ease-in-out 1.4s infinite alternate;
+}
+
+@keyframes lyrics-art-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.95;
+  }
+}
+
+@keyframes lyrics-art-breathe {
+  from {
+    scale: 1.02;
+    opacity: 0.82;
+  }
+  to {
+    scale: 1.08;
+    opacity: 0.94;
+  }
+}
+
+/* A soft warm footlight over the cover's colours, so the room keeps Aura's
+   own lamp even when the album is blue or green. */
+.lyrics-floor {
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(
+    0deg,
+    color-mix(in srgb, var(--stage-warm) 38%, transparent),
+    transparent
+  );
+  opacity: 0.3;
+  mix-blend-mode: soft-light;
+  animation: lyrics-floor-breathe 19s ease-in-out infinite alternate;
+}
+
+@keyframes lyrics-floor-breathe {
+  from {
+    opacity: 0.22;
+  }
+  to {
+    opacity: 0.4;
+  }
+}
+
+/* A slow ribbon of light, like the glow of a window moving across a wall. */
+.lyrics-wash {
+  position: absolute;
+  inset: -30% -40%;
+  background: linear-gradient(
+    112deg,
+    transparent 26%,
+    color-mix(in srgb, var(--stage-warm) 40%, transparent) 50%,
+    transparent 74%
+  );
+  opacity: 0.08;
+  mix-blend-mode: screen;
+  animation: lyrics-wash-drift 38s ease-in-out infinite alternate;
+}
+
+/* Warm light pools drifting so slowly they are barely noticed, only felt. */
+.lyrics-orb {
+  position: absolute;
+  width: 60vmax;
+  height: 60vmax;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--stage-warm) 52%, transparent),
+    transparent 72%
+  );
+  /* A wide blur is what keeps the light reading as air instead of a disc. */
+  filter: blur(90px);
+  opacity: 0.26;
+  mix-blend-mode: screen;
+}
+
+.lyrics-orb-a {
+  left: -20vmax;
+  top: -22vmax;
+  animation: lyrics-aurora-a 34s ease-in-out infinite alternate;
+}
+
+.lyrics-orb-b {
+  right: -22vmax;
+  bottom: -26vmax;
+  animation: lyrics-aurora-b 44s ease-in-out infinite alternate;
+}
+
+.lyrics-orb-c {
+  left: 32%;
+  top: 24%;
+  width: 44vmax;
+  height: 44vmax;
+  /* Ribbons of aurora rather than a disc of light. */
+  background: conic-gradient(
+    from 210deg at 50% 50%,
+    transparent 0deg,
+    color-mix(in srgb, var(--stage-warm) 40%, transparent) 60deg,
+    transparent 140deg,
+    color-mix(in srgb, var(--accent) 30%, transparent) 225deg,
+    transparent 320deg
+  );
+  filter: blur(70px);
+  opacity: 0.15;
+  animation: lyrics-aurora-c 28s ease-in-out infinite alternate;
+}
+
+/* A diagonal shaft of streetlight leaning through the room. */
+.lyrics-beam {
+  position: absolute;
+  top: -40%;
+  left: 50%;
+  width: 34vmax;
+  height: 180%;
+  translate: -50% 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--stage-warm) 50%, transparent),
+    transparent
+  );
+  filter: blur(48px);
+  opacity: 0.08;
+  mix-blend-mode: screen;
+  animation: lyrics-beam-sway 46s ease-in-out infinite alternate;
+}
+
+/* Fine dust drifting up through the light, barely there. */
+.lyrics-dust {
+  position: absolute;
+  inset: -20% 0;
+  background-image:
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--stage-ink) 60%, transparent) 0.6px,
+      transparent 1.5px
+    ),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--stage-warm) 70%, transparent) 0.5px,
+      transparent 1.7px
+    );
+  background-size:
+    260px 320px,
+    260px 320px;
+  background-position:
+    0 0,
+    120px 170px;
+  opacity: 0.14;
+  animation: lyrics-dust-rise 160s linear infinite;
+}
+
+/* The whole room swells with the beat — a soft pulse of light, never a halo
+   with an edge and never a strobe. The light fades out past the screen edges,
+   so no ring or arc is ever drawn across the stage. */
+.lyrics-beat {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 140% 120% at 50% 50%,
+    color-mix(in srgb, var(--stage-warm) 15%, transparent),
+    transparent
+  );
+  animation: lyrics-stage-beat 0.9s cubic-bezier(0.32, 0.7, 0.3, 1) infinite;
+}
+
+/* A second, wider swell answers the first an instant later, so the room
+   breathes with the track instead of blinking with it. */
+.lyrics-beat::after {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background: radial-gradient(
+    ellipse 130% 120% at 50% 55%,
+    color-mix(in srgb, var(--stage-warm) 10%, transparent),
+    transparent
+  );
+  animation: lyrics-stage-beat 0.9s cubic-bezier(0.32, 0.7, 0.3, 1) 0.15s infinite;
+}
+
+/* Empty and offline states read as part of the room, not as a card note. */
+.lyrics-root[data-fullscreen="on"] .lyrics-note {
+  justify-content: center;
+  gap: 14px;
+  font-size: clamp(14px, 1.1vh + 0.45vw, 21px);
+  letter-spacing: 0.015em;
+  color: color-mix(in srgb, var(--stage-ink) 55%, transparent);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+
+.lyrics-root[data-fullscreen="on"] .lyrics-glyph {
+  width: 38px;
+  height: 38px;
+  border-color: color-mix(in srgb, var(--stage-warm) 40%, transparent);
+  background: color-mix(in srgb, var(--stage-warm) 12%, transparent);
+  color: var(--stage-warm);
+  font-size: 16px;
+}
+
+/* Paused media still shows the stage; the light just settles. */
+.lyrics-root[data-fullscreen="on"][data-playing="off"] .lyrics-orb,
+.lyrics-root[data-fullscreen="on"][data-playing="off"] .lyrics-beat,
+.lyrics-root[data-fullscreen="on"][data-playing="off"] .lyrics-beat::after,
+.lyrics-root[data-fullscreen="on"][data-playing="off"] .lyrics-wash,
+.lyrics-root[data-fullscreen="on"][data-playing="off"] .lyrics-beam,
+.lyrics-root[data-fullscreen="on"][data-playing="off"] .lyrics-dust,
+.lyrics-root[data-fullscreen="on"][data-playing="off"] .lyrics-art,
+.lyrics-root[data-fullscreen="on"][data-playing="off"] .lyrics-floor,
+.lyrics-root[data-fullscreen="on"][data-playing="off"] .lyrics-line.is-active,
+.lyrics-root[data-fullscreen="on"][data-playing="off"] .lyrics-line.is-active::after {
+  animation-play-state: paused;
+}
+
+@keyframes lyrics-stage-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lyrics-spotlight {
+  0%,
+  100% {
+    opacity: 0.6;
+    scale: 1;
+  }
+  50% {
+    opacity: 1;
+    scale: 1.06;
+  }
+}
+
+/* The room's shadows deepen and lift, so the vignette never sits still. */
+@keyframes lyrics-vignette {
+  0%,
+  100% {
+    opacity: 0.17;
+  }
+  40% {
+    opacity: 0.22;
+  }
+  70% {
+    opacity: 0.18;
+  }
+}
+
+/* One pass of light across the sung line, with long rests between. */
+@keyframes lyrics-glint {
+  0%,
+  52% {
+    background-position: 130% 0;
+    opacity: 0;
+  }
+  64% {
+    opacity: 0.4;
+  }
+  88%,
+  100% {
+    background-position: -30% 0;
+    opacity: 0;
+  }
+}
+
+@keyframes lyrics-wash-drift {
+  from {
+    transform: translate3d(-5%, 0, 0) rotate(-1.5deg);
+    opacity: 0.06;
+  }
+  50% {
+    opacity: 0.11;
+  }
+  to {
+    transform: translate3d(5%, 0, 0) rotate(1.5deg);
+    opacity: 0.08;
+  }
+}
+
+@keyframes lyrics-beam-sway {
+  from {
+    transform: translate3d(-12vmax, 0, 0) rotate(-20deg) scaleY(1);
+    opacity: 0.055;
+  }
+  50% {
+    opacity: 0.1;
+  }
+  to {
+    transform: translate3d(14vmax, 0, 0) rotate(-11deg) scaleY(1.08);
+    opacity: 0.08;
+  }
+}
+
+/* One tile of the dust drifts exactly one tile, so the loop has no seam. */
+@keyframes lyrics-dust-rise {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-260px, -320px, 0);
+  }
+}
+
+@keyframes lyrics-stage-beat {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 0.3;
+  }
+  22% {
+    scale: 1.02;
+    opacity: 0.55;
+  }
+  46% {
+    scale: 0.998;
+    opacity: 0.34;
+  }
+}
+
+@keyframes lyrics-aurora-a {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    opacity: 0.2;
+  }
+  38% {
+    transform: translate3d(4vmax, 2vmax, 0) scale(1.07) rotate(4deg);
+    opacity: 0.34;
+  }
+  72% {
+    transform: translate3d(7vmax, 6vmax, 0) scale(1.02) rotate(-2deg);
+    opacity: 0.26;
+  }
+  100% {
+    transform: translate3d(9vmax, 4vmax, 0) scale(1.16) rotate(6deg);
+    opacity: 0.38;
+  }
+}
+
+@keyframes lyrics-aurora-b {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1.08) rotate(0deg);
+    opacity: 0.34;
+  }
+  42% {
+    transform: translate3d(-5vmax, -3vmax, 0) scale(1.16) rotate(-5deg);
+    opacity: 0.22;
+  }
+  76% {
+    transform: translate3d(-7vmax, -7vmax, 0) scale(1.02) rotate(3deg);
+    opacity: 0.28;
+  }
+  100% {
+    transform: translate3d(-9vmax, -6vmax, 0) scale(0.94) rotate(-9deg);
+    opacity: 0.2;
+  }
+}
+
+@keyframes lyrics-aurora-c {
+  from {
+    transform: translate3d(-3vmax, 2vmax, 0) scale(0.92) rotate(0deg);
+    opacity: 0.16;
+  }
+  to {
+    transform: translate3d(4vmax, -3vmax, 0) scale(1.12) rotate(20deg);
+    opacity: 0.3;
+  }
+}
+
+/* The candle hairline flickers like a real flame: never twice the same. */
+@keyframes lyrics-stage-line {
+  0%,
+  100% {
+    opacity: 0.32;
+  }
+  18% {
+    opacity: 0.58;
+  }
+  26% {
+    opacity: 0.38;
+  }
+  44% {
+    opacity: 0.62;
+  }
+  53% {
+    opacity: 0.34;
+  }
+  71% {
+    opacity: 0.56;
+  }
+  86% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes lyrics-stage-breathe {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.07);
+  }
+}
+
+/* Each new line settles in from just below, blurring into focus, and starts
+   dim rather than invisible so the stage never blinks empty. */
+@keyframes lyrics-stage-swap {
+  from {
+    opacity: 0.15;
+    transform: translateY(14px) scale(0.995);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-root[data-fullscreen="on"],
+  .lyrics-root[data-fullscreen="on"] .lyrics-lines,
+  .lyrics-root[data-fullscreen="on"] .lyrics-line.is-active,
+  .lyrics-root[data-fullscreen="on"] .lyrics-line.is-active::after,
+  .lyrics-root[data-fullscreen="on"] .lyrics-orb,
+  .lyrics-root[data-fullscreen="on"] .lyrics-beat,
+  .lyrics-root[data-fullscreen="on"] .lyrics-beat::after,
+  .lyrics-root[data-fullscreen="on"] .lyrics-wash,
+  .lyrics-root[data-fullscreen="on"] .lyrics-beam,
+  .lyrics-root[data-fullscreen="on"] .lyrics-dust,
+  .lyrics-root[data-fullscreen="on"] .lyrics-art,
+  .lyrics-root[data-fullscreen="on"] .lyrics-floor,
+  .lyrics-root[data-fullscreen="on"]::before,
+  .lyrics-root[data-fullscreen="on"]::after {
+    animation: none;
+  }
 }
 
 .lyrics-note {

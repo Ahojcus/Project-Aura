@@ -37,6 +37,7 @@ pub struct SystemSnapshot {
     pub disk_used_gb: f64,
     pub disk_total_gb: f64,
     pub cpu_temp_c: Option<f32>,
+    pub gpu_temp_c: Option<f32>,
     pub uptime_secs: u64,
 }
 
@@ -104,6 +105,9 @@ fn run_loop(state: crate::commands::SysState) {
     nets.refresh(false);
     let mut disks = Disks::new_with_refreshed_list();
     let mut components = Components::new_with_refreshed_list();
+    // AMD's ADL reports the GPU temperature to any user; the CPU temperature
+    // would need the Ryzen driver, which only admin processes may open.
+    let gpu = crate::gpu::GpuTemp::new();
     let mut prev: Option<(Instant, u64, u64)> = None;
 
     loop {
@@ -144,6 +148,7 @@ fn run_loop(state: crate::commands::SysState) {
             disk_used_gb: disk_used,
             disk_total_gb: disk_total,
             cpu_temp_c: cpu_temperature(&components),
+            gpu_temp_c: gpu.as_ref().and_then(|reader| reader.read()),
             uptime_secs: System::uptime(),
         });
 

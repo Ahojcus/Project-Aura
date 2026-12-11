@@ -2006,6 +2006,19 @@ function LyricsSettings({
         </SettingRow>
       </SettingsGroup>
 
+      <SettingsGroup
+        title="Fullscreen"
+        hint="Turns the module into a dark stage covering the display chosen under Window & placement: slow aurora light, a halo that beats with the music and lyrics that glide between lines. Only that one display is filled; pausing the track settles the motion."
+      >
+        <div className="setting-toggle-grid">
+          <Toggle
+            label="Fill the display"
+            checked={ly.fullscreen}
+            onChange={(v) => update({ lyrics: { fullscreen: v } })}
+          />
+        </div>
+      </SettingsGroup>
+
       <SettingsGroup title="Text" hint="Display adjustments for the lyric lines.">
         <Slider
           label="Font size"

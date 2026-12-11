@@ -44,18 +44,16 @@ interface WeatherNow {
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function truncate(text: string, max = 28): string {
-  return text.length > max ? text.slice(0, max - 1) + "…" : text;
-}
-
+/* Hours always show and minutes always take two digits, so the chip keeps one
+   width from the first reading on (and while it waits for that reading). */
 function formatUptime(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const days = Math.floor(total / 86_400);
   const hours = Math.floor((total % 86_400) / 3_600);
   const minutes = Math.floor((total % 3_600) / 60);
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
+  const mm = String(minutes).padStart(2, "0");
+  if (days > 0) return `${days}d ${String(hours).padStart(2, "0")}h`;
+  return `${hours}h ${mm}m`;
 }
 
 function formatBytes(bytes: number): string {
@@ -400,6 +398,27 @@ export function StatusbarApp() {
   const playing = media?.status === "playing";
   const progress = media && media.durationMs > 0 ? (media.positionMs / media.durationMs) * 100 : null;
   const bluetooth = devices[0];
+  // No charging bolt: it would need a reserved slot in every state. The
+  // title carries the charging word instead.
+  const batteryValue = power?.hasBattery ? `${power.percent ?? "?"}%` : "AC";
+  const btValue = !bluetooth
+    ? "0"
+    : bluetooth.battery_percent != null
+      ? `${bluetooth.battery_percent}%`
+      : devices.length;
+  const splitRate = (bps: number) => {
+    const text = formatRate(bps);
+    const cut = text.indexOf(" ");
+    return [text.slice(0, cut), text.slice(cut + 1)];
+  };
+  const netDown = splitRate(sys?.netDownBps ?? 0);
+  const netUp = splitRate(sys?.netUpBps ?? 0);
+  // CPU sensor when the driver exposes one, otherwise the GPU (AMD ADL).
+  const tempC = sys?.cpuTempC ?? sys?.gpuTempC ?? null;
+  const tempTitle =
+    tempC == null
+      ? undefined
+      : `${sys?.cpuTempC != null ? "CPU" : "GPU"} temperature ${Math.round(tempC)} °C`;
   const weatherTemp = weather
     ? Math.round(bar.weatherUnit === "f" ? (weather.tempC * 9) / 5 + 32 : weather.tempC)
     : null;
@@ -465,17 +484,23 @@ export function StatusbarApp() {
               <span className="sb-label">RAM</span> {memPct.toFixed(0)}%
             </span>
           )}
-          {bar.chips.disk && (sys?.diskTotalGb ?? 0) > 0 && (
+          {bar.chips.disk && (
             <span
               className="sb-chip"
-              title={`System disk ${sys?.diskUsedGb.toFixed(1)} / ${sys?.diskTotalGb.toFixed(1)} GB used`}
+              title={
+                (sys?.diskTotalGb ?? 0) > 0
+                  ? `System disk ${sys?.diskUsedGb.toFixed(1)} / ${sys?.diskTotalGb.toFixed(1)} GB used`
+                  : undefined
+              }
             >
-              <span className="sb-label">DISK</span> {diskPct.toFixed(0)}%
+              <span className="sb-label">DISK</span>{" "}
+              {(sys?.diskTotalGb ?? 0) > 0 ? `${diskPct.toFixed(0)}%` : "00%"}
             </span>
           )}
-          {bar.chips.temp && sys?.cpuTempC != null && (
-            <span className="sb-chip" title={`CPU temperature ${Math.round(sys.cpuTempC)} °C`}>
-              <span className="sb-label">TEMP</span> {Math.round(sys.cpuTempC)}°C
+          {bar.chips.temp && (
+            <span className="sb-chip" title={tempTitle}>
+              <span className="sb-label">TEMP</span>{" "}
+              <span className="sb-slot sb-temp">{tempC != null ? `${Math.round(tempC)}°C` : "—"}</span>
             </span>
           )}
           {bar.chips.net && (
@@ -483,8 +508,17 @@ export function StatusbarApp() {
               className="sb-chip"
               title={`Down ${formatRate(sys?.netDownBps ?? 0)} · Up ${formatRate(sys?.netUpBps ?? 0)}`}
             >
-              <span className="sb-label">NET</span> ↓ {formatRate(sys?.netDownBps ?? 0)} ↑{" "}
-              {formatRate(sys?.netUpBps ?? 0)}
+              <span className="sb-label">NET</span>
+              <span>
+                ↓{" "}
+                <span className="sb-num">{netDown[0]}</span>{" "}
+                <span className="sb-slot">{netDown[1]}</span>
+              </span>
+              <span>
+                ↑{" "}
+                <span className="sb-num">{netUp[0]}</span>{" "}
+                <span className="sb-slot">{netUp[1]}</span>
+              </span>
             </span>
           )}
           {bar.chips.volume && volume && (
@@ -496,45 +530,63 @@ export function StatusbarApp() {
               {volume.muted ? "MUTE" : `${Math.round(volume.volume * 100)}%`}
             </span>
           )}
-          {bar.chips.battery && power && (
+          {bar.chips.battery && (
             <span
               className="sb-chip"
               title={
-                power.hasBattery
-                  ? `Battery ${power.percent ?? "?"}%${power.charging ? " (charging)" : ""}`
-                  : "No battery (AC power)"
+                power
+                  ? power.hasBattery
+                    ? `Battery ${power.percent ?? "?"}%${power.charging ? " (charging)" : ""}`
+                    : "No battery (AC power)"
+                  : undefined
               }
             >
               <span className="sb-label">BAT</span>{" "}
-              {power.hasBattery ? `${power.percent ?? "?"}%` : "AC"}
-              {power.hasBattery && power.charging ? " ⚡" : ""}
+              {/* The box fits "100%" only on a machine that has a battery, so
+                  an AC-only desktop shows a snug "BAT AC" without a hole. */}
+              <span className={power?.hasBattery ? "sb-num w4" : undefined}>{batteryValue}</span>
             </span>
           )}
-          {bar.chips.window && active?.title && (
-            <span className="sb-chip sb-window" title={`${active.title} — ${active.className}`}>
-              <span className="sb-label">WINDOW</span>{" "}
-              <span className="sb-track">{truncate(active.title, 40)}</span>
-            </span>
-          )}
-          {bar.chips.bluetooth && bluetooth && (
+          {bar.chips.window && (
             <span
               className="sb-chip"
-              title={devices
-                .map((d) => `${d.name}: ${d.battery_percent != null ? `${d.battery_percent}%` : "battery unknown"}`)
-                .join(" · ")}
+              title={active?.title ? `${active.title} — ${active.className}` : undefined}
+            >
+              <span className="sb-label">WINDOW</span>{" "}
+              <span className="sb-track">{active?.title || "—"}</span>
+            </span>
+          )}
+          {bar.chips.bluetooth && (
+            <span
+              className="sb-chip"
+              title={
+                bluetooth
+                  ? devices
+                      .map(
+                        (d) =>
+                          `${d.name}: ${d.battery_percent != null ? `${d.battery_percent}%` : "battery unknown"}`,
+                      )
+                      .join(" · ")
+                  : undefined
+              }
             >
               <span className="sb-label">BT</span>{" "}
-              {bluetooth.battery_percent != null ? `${bluetooth.battery_percent}%` : devices.length}
+              <span className="sb-num w4">{btValue}</span>
             </span>
           )}
-          {bar.chips.downloads && downloads.length > 0 && (
+          {bar.chips.downloads && (
             <span
               className="sb-chip"
-              title={`${downloads[0].name} — ${formatBytes(downloads[0].bytes)} downloaded${
-                downloads.length > 1 ? ` · ${downloads.length} active` : ""
-              }`}
+              title={
+                downloads.length > 0
+                  ? `${downloads[0].name} — ${formatBytes(downloads[0].bytes)} downloaded${
+                      downloads.length > 1 ? ` · ${downloads.length} active` : ""
+                    }`
+                  : undefined
+              }
             >
-              <span className="sb-label">DL</span> {downloads.length}
+              <span className="sb-label">DL</span>{" "}
+              <span className="sb-num w2">{downloads.length}</span>
             </span>
           )}
         </div>
@@ -546,9 +598,11 @@ export function StatusbarApp() {
               title={`${media.title} — ${media.artist} (${playing ? "pause" : "play"})`}
               onClick={() => void invoke("toggle_media_playback")}
             >
-              <span className="sb-label">{playing ? "Pause" : "Play"}</span>
-              <span className="sb-track">{truncate(media.title)}</span>
-              {progress != null && <span className="sb-label">{Math.round(progress)}%</span>}
+              <span className="sb-label sb-action">{playing ? "Pause" : "Play"}</span>
+              <span className="sb-track sb-song">{media.title}</span>
+              {/* The column stays even when the player reports no duration yet,
+                  so a track change cannot resize the chip. */}
+              <span className="sb-num">{progress != null ? `${Math.round(progress)}%` : ""}</span>
             </button>
           )}
           {bar.chips.weather && (
@@ -568,9 +622,10 @@ export function StatusbarApp() {
                   : "…"}
             </span>
           )}
-          {bar.chips.uptime && sys && (
-            <span className="sb-chip" title={`System uptime ${formatUptime(uptime)}`}>
-              <span className="sb-label">UPTIME</span> {formatUptime(uptime)}
+          {bar.chips.uptime && (
+            <span className="sb-chip" title={sys ? `System uptime ${formatUptime(uptime)}` : undefined}>
+              <span className="sb-label">UPTIME</span>{" "}
+              {sys ? formatUptime(uptime) : "0h 00m"}
             </span>
           )}
           {bar.chips.clock && (
