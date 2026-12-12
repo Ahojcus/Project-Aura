@@ -98,9 +98,10 @@ export interface AppInfo {
 
 export function formatRate(bps: number): string {
   if (!Number.isFinite(bps) || bps <= 0) return "0 B/s";
-  // The number before the unit is at most three characters wide ("9.9" or
-  // "999"), so it fits the status bar's 3ch column and the unit never moves.
-  const small = (value: number) => (value < 9.95 ? value.toFixed(1) : String(Math.round(value)));
+  // One decimal up to two whole digits ("9.9", "12.3", "99.9"), then whole
+  // numbers ("100"). Every result is at most four characters, which is the
+  // width of the status bar's rate column, so the unit never moves.
+  const small = (value: number) => (value < 99.95 ? value.toFixed(1) : String(Math.round(value)));
   if (bps < 1_000) return `${Math.round(bps)} B/s`;
   const kb = bps / 1_024;
   if (kb < 999.5) return `${small(kb)} KB/s`;

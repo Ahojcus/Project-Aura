@@ -566,7 +566,6 @@ pub fn window_apply(
                 let scale = mon.scale_factor();
                 let px = mon.position().x + (x * scale).round() as i32;
                 let py = mon.position().y + (y * scale).round() as i32;
-                let _ = w.set_position(tauri::PhysicalPosition::new(px, py));
                 #[cfg(windows)]
                 if matches!(base_label(&label), "notch" | "statusbar") {
                     if let Ok(mut geom) = notch_geometry().lock() {
@@ -576,6 +575,7 @@ pub fn window_apply(
                         }
                     }
                 }
+                let _ = w.set_position(tauri::PhysicalPosition::new(px, py));
             }
         } else if let Some(mon) = target_monitor.as_ref() {
             // A saved monitor with no manual X/Y still has to be restored. The
@@ -1176,6 +1176,15 @@ pub fn enforce_edge_geometry(app: &AppHandle) {
         if moved && !buried && count < if base == "statusbar" { 1 } else { 2 } {
             continue;
         }
+        // A layout command can rewrite this entry while the pass is running.
+        // Restoring the pass's opening snapshot undid a fresh thickness or
+        // placement change for a few frames (or kept the old size for good
+        // when no second layout followed), so use the freshest geometry.
+        let (x, y, cw, ch) = notch_geometry()
+            .lock()
+            .ok()
+            .and_then(|g| g.get(&label).copied())
+            .unwrap_or((x, y, cw, ch));
         let _ = unsafe { SetWindowPos(hwnd, HWND_TOPMOST, x, y, cw, ch, SWP_NOACTIVATE) };
     }
 }
@@ -1306,26 +1315,29 @@ pub fn notch_apply_layout(
         _ => anchor_y.min((sh - height).max(0.0)),
     };
 
-    let _ = w.set_size(tauri::LogicalSize::new(width, height));
     let px = monitor.position().x + (x * scale).round() as i32;
     let py = monitor.position().y + (y * scale).round() as i32;
-    let _ = w.set_position(tauri::PhysicalPosition::new(px, py));
+    // Remember what the layout asked for: the shell's own placement passes
+    // like to nudge edge windows down by the height of its toolbar. Written
+    // before the resize, like the status bar, so the guard's pass cannot bring
+    // back the previous rectangle.
     #[cfg(windows)]
-    {
-        if let Some(hwnd) = hwnd_of(&w) {
-            raise_above_top_toolbar(hwnd.0 as isize);
-        }
-        // Remember what the layout asked for: the shell's own placement passes
-        // like to nudge edge windows down by the height of its toolbar.
-        if let Ok(mut geom) = notch_geometry().lock() {
-            let slot = geom.entry(label.clone()).or_insert((px, py, 0, 0));
-            *slot = (
+    if let Ok(mut geom) = notch_geometry().lock() {
+        geom.insert(
+            label.clone(),
+            (
                 px,
                 py,
                 (width * scale).round() as i32,
                 (height * scale).round() as i32,
-            );
-        }
+            ),
+        );
+    }
+    let _ = w.set_size(tauri::LogicalSize::new(width, height));
+    let _ = w.set_position(tauri::PhysicalPosition::new(px, py));
+    #[cfg(windows)]
+    if let Some(hwnd) = hwnd_of(&w) {
+        raise_above_top_toolbar(hwnd.0 as isize);
     }
 }
 
@@ -1404,10 +1416,10 @@ pub fn statusbar_apply_layout(
 
     let px = monitor.position().x + (inset * scale).round() as i32;
     let py = monitor.position().y + (y * scale).round() as i32;
-    let _ = w.set_size(tauri::LogicalSize::new(width.round(), height.round()));
-    let _ = w.set_position(tauri::PhysicalPosition::new(px, py));
     // Remember the exact strip so the geometry guard can put the bar back on
-    // its edge after Explorer's own AppBar placement pass lifts it up.
+    // its edge after Explorer's own AppBar placement pass lifts it up. Write it
+    // before the resize: the guard runs on its own thread, and a pass that read
+    // the old snapshot after this resize would restore the old strip.
     #[cfg(windows)]
     if let Ok(mut geom) = notch_geometry().lock() {
         geom.insert(
@@ -1420,6 +1432,8 @@ pub fn statusbar_apply_layout(
             ),
         );
     }
+    let _ = w.set_size(tauri::LogicalSize::new(width.round(), height.round()));
+    let _ = w.set_position(tauri::PhysicalPosition::new(px, py));
 }
 
 // ---------------------------------------------------------------------------

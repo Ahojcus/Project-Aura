@@ -398,14 +398,17 @@ export function StatusbarApp() {
   const playing = media?.status === "playing";
   const progress = media && media.durationMs > 0 ? (media.positionMs / media.durationMs) * 100 : null;
   const bluetooth = devices[0];
-  // No charging bolt: it would need a reserved slot in every state. The
-  // title carries the charging word instead.
   const batteryValue = power?.hasBattery ? `${power.percent ?? "?"}%` : "AC";
   const btValue = !bluetooth
     ? "0"
     : bluetooth.battery_percent != null
       ? `${bluetooth.battery_percent}%`
       : devices.length;
+  // Every percentage sits in one fixed column, sized for "100%", so a value
+  // that gains a digit never pushes the bar.
+  const pct = (value: number | null | undefined) => (
+    <span className="sb-num w4">{value == null ? "—" : `${Math.round(value)}%`}</span>
+  );
   const splitRate = (bps: number) => {
     const text = formatRate(bps);
     const cut = text.indexOf(" ");
@@ -473,7 +476,8 @@ export function StatusbarApp() {
         <div className="sb-zone">
           {bar.chips.cpu && (
             <span className="sb-chip" title={`CPU load ${cpu.toFixed(1)}%`}>
-              <span className="sb-label">CPU</span> {cpu.toFixed(0)}%
+              <span className="sb-label">CPU</span>
+              {pct(sys ? cpu : null)}
             </span>
           )}
           {bar.chips.ram && (
@@ -481,7 +485,8 @@ export function StatusbarApp() {
               className="sb-chip"
               title={`Memory ${sys?.memUsedGb.toFixed(1) ?? "?"} / ${sys?.memTotalGb.toFixed(1) ?? "?"} GB`}
             >
-              <span className="sb-label">RAM</span> {memPct.toFixed(0)}%
+              <span className="sb-label">RAM</span>
+              {pct(sys ? memPct : null)}
             </span>
           )}
           {bar.chips.disk && (
@@ -493,13 +498,13 @@ export function StatusbarApp() {
                   : undefined
               }
             >
-              <span className="sb-label">DISK</span>{" "}
-              {(sys?.diskTotalGb ?? 0) > 0 ? `${diskPct.toFixed(0)}%` : "00%"}
+              <span className="sb-label">DISK</span>
+              {pct((sys?.diskTotalGb ?? 0) > 0 ? diskPct : null)}
             </span>
           )}
           {bar.chips.temp && (
             <span className="sb-chip" title={tempTitle}>
-              <span className="sb-label">TEMP</span>{" "}
+              <span className="sb-label">TEMP</span>
               <span className="sb-slot sb-temp">{tempC != null ? `${Math.round(tempC)}°C` : "—"}</span>
             </span>
           )}
@@ -511,12 +516,12 @@ export function StatusbarApp() {
               <span className="sb-label">NET</span>
               <span>
                 ↓{" "}
-                <span className="sb-num">{netDown[0]}</span>{" "}
+                <span className="sb-num sb-rate">{netDown[0]}</span>{" "}
                 <span className="sb-slot">{netDown[1]}</span>
               </span>
               <span>
                 ↑{" "}
-                <span className="sb-num">{netUp[0]}</span>{" "}
+                <span className="sb-num sb-rate">{netUp[0]}</span>{" "}
                 <span className="sb-slot">{netUp[1]}</span>
               </span>
             </span>
@@ -526,8 +531,10 @@ export function StatusbarApp() {
               className="sb-chip"
               title={`Output volume ${Math.round(volume.volume * 100)}%${volume.muted ? " (muted)" : ""}`}
             >
-              <span className="sb-label">VOL</span>{" "}
-              {volume.muted ? "MUTE" : `${Math.round(volume.volume * 100)}%`}
+              <span className="sb-label">VOL</span>
+              <span className="sb-num w6">
+                {volume.muted ? "MUTE" : `${Math.round(volume.volume * 100)}%`}
+              </span>
             </span>
           )}
           {bar.chips.battery && (
@@ -541,7 +548,16 @@ export function StatusbarApp() {
                   : undefined
               }
             >
-              <span className="sb-label">BAT</span>{" "}
+              <span className="sb-label">BAT</span>
+              {power?.hasBattery && (
+                // The bolt keeps its slot in both states and only changes
+                // opacity, so plugging in the charger never shifts the bar.
+                <span
+                  className="sb-batt-bolt"
+                  data-charging={power.charging ? "on" : "off"}
+                  aria-hidden="true"
+                />
+              )}
               {/* The box fits "100%" only on a machine that has a battery, so
                   an AC-only desktop shows a snug "BAT AC" without a hole. */}
               <span className={power?.hasBattery ? "sb-num w4" : undefined}>{batteryValue}</span>
@@ -552,7 +568,7 @@ export function StatusbarApp() {
               className="sb-chip"
               title={active?.title ? `${active.title} — ${active.className}` : undefined}
             >
-              <span className="sb-label">WINDOW</span>{" "}
+              <span className="sb-label">WINDOW</span>
               <span className="sb-track">{active?.title || "—"}</span>
             </span>
           )}
@@ -570,7 +586,7 @@ export function StatusbarApp() {
                   : undefined
               }
             >
-              <span className="sb-label">BT</span>{" "}
+              <span className="sb-label">BT</span>
               <span className="sb-num w4">{btValue}</span>
             </span>
           )}
@@ -585,8 +601,8 @@ export function StatusbarApp() {
                   : undefined
               }
             >
-              <span className="sb-label">DL</span>{" "}
-              <span className="sb-num w2">{downloads.length}</span>
+              <span className="sb-label">DL</span>
+              <span className="sb-num">{downloads.length}</span>
             </span>
           )}
         </div>
@@ -602,7 +618,7 @@ export function StatusbarApp() {
               <span className="sb-track sb-song">{media.title}</span>
               {/* The column stays even when the player reports no duration yet,
                   so a track change cannot resize the chip. */}
-              <span className="sb-num">{progress != null ? `${Math.round(progress)}%` : ""}</span>
+              <span className="sb-num w4">{progress != null ? `${Math.round(progress)}%` : ""}</span>
             </button>
           )}
           {bar.chips.weather && (
@@ -614,7 +630,7 @@ export function StatusbarApp() {
                   : weatherError || "Loading weather…"
               }
             >
-              <span className="sb-label">WX</span>{" "}
+              <span className="sb-label">WX</span>
               {weather && weatherTemp != null
                 ? `${weatherSymbol(weather.code)} ${weatherTemp}°`
                 : weatherError
@@ -624,7 +640,7 @@ export function StatusbarApp() {
           )}
           {bar.chips.uptime && (
             <span className="sb-chip" title={sys ? `System uptime ${formatUptime(uptime)}` : undefined}>
-              <span className="sb-label">UPTIME</span>{" "}
+              <span className="sb-label">UPTIME</span>
               {sys ? formatUptime(uptime) : "0h 00m"}
             </span>
           )}

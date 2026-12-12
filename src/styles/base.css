@@ -1060,43 +1060,75 @@ select {
 }
 
 /* A value that changes width (a rate, a percentage, a battery level) keeps
-   its column so the chips around it never move. Three characters fit the
-   common values; `.w2` and `.w4` set the other boxes. The numbers below hold
-   the widest value in every bar font, measured in `ch`, so the boxes stay
-   correct when the font or its size changes. */
+   its column so the chips around it never move. The box is fixed, not a
+   minimum: a wider value would still push the bar. The sizes are in `ch` and
+   hold the widest value in every bar font. */
 .sb-num {
   display: inline-block;
-  min-width: 3ch;
+  width: 3ch;
   text-align: right;
 }
 
-/* Two digits ("99") are 2.02ch in the widest font. */
-.sb-num.w2 {
-  min-width: 2.1ch;
+/* A network rate keeps one decimal up to two whole digits ("99.9"); "100"
+   is three. Four characters is 4.00ch in the widest font (Cascadia), so this
+   column is one and a bit ch wider than the plain 3ch number box: the rate
+   keeps its decimal and the unit still never moves. */
+.sb-num.sb-rate {
+  width: 4.15ch;
 }
 
-/* The battery and Bluetooth level: "100%" is 4.68ch in the widest font
-   (Palatino). There is no charge bolt to reserve space for. */
+/* Percentages reach three digits plus the sign: "100%" is 4.68ch in the
+   widest font (Palatino). The charging bolt has its own slot, so it does not
+   sit here. */
 .sb-num.w4 {
-  min-width: 4.8ch;
+  width: 4.8ch;
+}
+
+/* The volume word "MUTE" is 5.9ch in the widest font (Palatino), wider than a
+   percentage, so that chip gets the wider box. */
+.sb-num.w6 {
+  width: 6ch;
+}
+
+/* Charging marker: a bolt drawn as a shape, so no glyph or emoji font decides
+   how it looks. It keeps its slot in both states and only changes opacity, so
+   the chip never changes width when the charger goes in or out. */
+.sb-batt-bolt {
+  display: inline-block;
+  align-self: center;
+  width: 8px;
+  height: 12px;
+  flex: none;
+  background: color-mix(in srgb, var(--accent) 60%, var(--fg));
+  clip-path: polygon(58% 0, 16% 58%, 46% 58%, 34% 100%, 86% 40%, 54% 40%);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.sb-batt-bolt[data-charging="on"] {
+  opacity: 1;
 }
 
 /* A fixed, left-aligned box for the network unit. "MB/s" is 4.60ch in the
    widest font, so a 4ch box used to grow when a fast download began. */
 .sb-slot {
   display: inline-block;
-  min-width: 4.7ch;
+  width: 4.7ch;
 }
 
 /* The temperature: "100°C" is 5.22ch in the widest font. */
 .sb-slot.sb-temp {
-  min-width: 5.4ch;
+  width: 5.4ch;
 }
 
 /* "Pause" and "Play" differ in width; the button keeps one slot so the bar
-   does not shift when playback stops. */
+   does not shift when playback stops. A fixed `em` width, not a minimum:
+   "PAUSE" is 4.08em in the widest bar font (Segoe Script at 9px); 4.4em holds
+   it in every font, with room for a fallback face, and the slot grows with the
+   label if its size ever does. */
 .sb-label.sb-action {
-  min-width: 34px;
+  width: 4.4em;
+  flex: none;
   text-align: left;
 }
 
@@ -3408,6 +3440,7 @@ body[data-module="edgelight"] {
 }
 
 .lyrics-body {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -3416,26 +3449,140 @@ body[data-module="edgelight"] {
   overflow: hidden;
 }
 
+/* A soft pool of light behind the sung row in the windowed card, so the active
+   line sits in a lamp instead of on a flat panel. It breathes slowly and is
+   only drawn while motion is on. */
+.lyrics-root[data-motion="on"]:not([data-fullscreen="on"]) .lyrics-body::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: 92%;
+  height: 46%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--lyrics-active, var(--accent)) 12%, transparent),
+    transparent 72%
+  );
+  pointer-events: none;
+  animation: lyrics-card-bloom 7s ease-in-out infinite;
+}
+
+@keyframes lyrics-card-bloom {
+  0%,
+  100% {
+    opacity: 0.72;
+    scale: 1;
+  }
+  50% {
+    opacity: 1;
+    scale: 1.04;
+  }
+}
+
 .lyrics-lines {
   display: flex;
   flex-direction: column;
   gap: 3px;
   min-height: 0;
-  animation: lyrics-swap 220ms var(--ease) both;
 }
 
-@keyframes lyrics-swap {
+/* Each row keeps its slot; only its text changes, so the sheet never re-fades
+   as a whole. The new text arrives from below with a soft focus pull, and the
+   quiet rows arrive with a plain fade so three rows never all perform at once.
+   Both entrances belong to the motion setting: with it off, new text just
+   appears in place. The karaoke wipe is not part of this. */
+.lyrics-line-text {
+  display: block;
+}
+
+.lyrics-root[data-motion="on"] .lyrics-line-text {
+  animation: lyrics-line-quiet 320ms var(--ease) both;
+}
+
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-line-text {
+  animation: lyrics-line-in 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* The karaoke copy: the same words in the lit colour, clipped to the sung part
+   by `--line-fill` (0 → 1 across the line, written frame by frame). The dim
+   base text underneath is what the wipe reveals. */
+.lyrics-fill {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--lyrics-active, var(--fg));
+  /* A soft 3% edge instead of a hard cut: the light bleeds a little past the
+     sung word, so the wipe reads as a lamp moving over the line. The shadow is
+     inherited from the line, so the glow setting applies to the sung part too.
+     The `-webkit-` copy is not optional here: WebView2 keeps the unprefixed
+     value in the computed style but only paints the wipe with this one. */
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    #000 calc(var(--line-fill, 0) * 100%),
+    transparent calc(var(--line-fill, 0) * 100% + 3%)
+  );
+  mask-image: linear-gradient(
+    90deg,
+    #000 calc(var(--line-fill, 0) * 100%),
+    transparent calc(var(--line-fill, 0) * 100% + 3%)
+  );
+}
+
+/* The karaoke copy rides the same entrance as the base text. Without this the
+   lit words were fully sharp while the line was still fading in, so a hard
+   sliver of the lit text appeared before the line itself. */
+.lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-fill {
+  animation: lyrics-line-in 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* While the wipe runs, the line's own text is the unlit half of the line. It
+   stays readable: a lit line must still be able to show what comes next. */
+.lyrics-root[data-motion="on"][data-synced="on"] .lyrics-line.is-active {
+  color: color-mix(in srgb, var(--lyrics-active, var(--fg)) 46%, transparent);
+}
+
+/* The stage sits on a dark, blurred album, so its unlit words need a little
+   more light than the windowed card to stay legible. */
+.lyrics-root[data-fullscreen="on"][data-motion="on"][data-synced="on"]
+  .lyrics-line.is-active {
+  color: color-mix(in srgb, var(--lyrics-active, var(--stage-ink)) 58%, transparent);
+}
+
+@keyframes lyrics-line-in {
+  0% {
+    opacity: 0;
+    translate: 0 0.34em;
+    filter: blur(9px);
+    scale: 0.985;
+  }
+  55% {
+    opacity: 1;
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    filter: blur(0);
+    scale: 1;
+  }
+}
+
+@keyframes lyrics-line-quiet {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    translate: 0 0.2em;
   }
   to {
     opacity: 1;
-    transform: none;
+    translate: 0 0;
   }
 }
 
 .lyrics-line {
+  position: relative;
   font-size: calc(var(--lyrics-size, 15px) * var(--lyrics-scale, 1));
   font-family: var(--module-font, inherit);
   font-weight: var(--lyrics-weight, 600);
@@ -3451,8 +3598,19 @@ body[data-module="edgelight"] {
   overflow: hidden;
   text-overflow: ellipsis;
   transition:
-    color 180ms var(--ease),
-    opacity 220ms var(--ease);
+    color 260ms var(--ease),
+    opacity 260ms var(--ease),
+    font-size 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* With the motion setting off, a line change must not glide: the size step and
+   the small lift of the stage swap at once. Colour and opacity still settle,
+   because they never move a line. */
+.lyrics-root[data-motion="off"] .lyrics-line,
+.lyrics-root[data-motion="off"][data-fullscreen="on"] .lyrics-line {
+  transition:
+    color 260ms var(--ease),
+    opacity 260ms var(--ease);
 }
 
 /* The line being sung is a step larger and fully opaque; the context lines
@@ -3493,9 +3651,11 @@ body[data-module="edgelight"] {
    eases in word by word, and each emoji lifts in just behind its word, then
    breathes softly in place. */
 
+/* The gap between words is set per line by the module from the line's length
+   and its sung time, so a long line still finishes its entrance in time. */
 .lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-word {
   animation: lyrics-word-in 460ms var(--ease) both;
-  animation-delay: calc(var(--word-index, 0) * 45ms);
+  animation-delay: calc(var(--word-index, 0) * var(--word-gap, 45ms));
 }
 
 /* Some words bring their own movement (love beats, fire flickers, rain trembles).
@@ -3505,7 +3665,7 @@ body[data-module="edgelight"] {
   display: inline-block;
   animation-name: lyrics-word-in, var(--word-anim);
   animation-duration: 460ms, 760ms;
-  animation-delay: calc(var(--word-index, 0) * 45ms), var(--word-delay, 260ms);
+  animation-delay: calc(var(--word-index, 0) * var(--word-gap, 45ms)), var(--word-delay, 260ms);
   animation-timing-function: var(--ease), cubic-bezier(0.2, 0.9, 0.3, 1.2);
   animation-fill-mode: both;
 }
@@ -3518,8 +3678,8 @@ body[data-module="edgelight"] {
     lyrics-emoji-in 640ms cubic-bezier(0.16, 1.3, 0.35, 1) both,
     lyrics-emoji-breathe 8s ease-in-out infinite;
   animation-delay:
-    calc(var(--word-index, 0) * 45ms + 140ms),
-    calc(var(--word-index, 0) * 45ms + 780ms);
+    calc(var(--word-index, 0) * var(--word-gap, 45ms) + 140ms),
+    calc(var(--word-index, 0) * var(--word-gap, 45ms) + 780ms);
 }
 
 /* Paused media settles the breath, like the stage's own light. */
@@ -3530,11 +3690,13 @@ body[data-module="edgelight"] {
 @keyframes lyrics-word-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    translate: 0 0.4em;
+    filter: blur(5px);
   }
   to {
     opacity: 1;
-    transform: none;
+    translate: 0 0;
+    filter: blur(0);
   }
 }
 
@@ -3819,6 +3981,20 @@ body[data-module="edgelight"] {
   .lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-emoji {
     animation: none;
   }
+
+  .lyrics-root[data-motion="on"] .lyrics-line-text,
+  .lyrics-root[data-motion="on"] .lyrics-line.is-active .lyrics-line-text {
+    animation: none;
+  }
+
+  /* No wipe means the line is simply lit; the dim base would be a hole. */
+  .lyrics-fill {
+    display: none;
+  }
+
+  .lyrics-root[data-motion="on"][data-synced="on"] .lyrics-line.is-active {
+    color: var(--lyrics-active, var(--fg));
+  }
 }
 
 /* The line glow stacks on top of whatever text effect is chosen instead of
@@ -3958,7 +4134,6 @@ body[data-module="edgelight"] {
   width: min(1240px, 100%);
   margin-inline: auto;
   gap: clamp(18px, 3vh, 40px);
-  animation: lyrics-stage-swap 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* A soft pool of warm light behind the sung line, like a lamp behind the
@@ -4521,19 +4696,6 @@ body[data-module="edgelight"] {
 
 /* Each new line settles in from just below, blurring into focus, and starts
    dim rather than invisible so the stage never blinks empty. */
-@keyframes lyrics-stage-swap {
-  from {
-    opacity: 0.15;
-    transform: translateY(14px) scale(0.995);
-    filter: blur(3px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-    filter: none;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .lyrics-root[data-fullscreen="on"],
   .lyrics-root[data-fullscreen="on"] .lyrics-lines,

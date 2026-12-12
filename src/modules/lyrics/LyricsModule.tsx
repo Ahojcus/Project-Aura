@@ -567,6 +567,10 @@ export function LyricsModule() {
   useModuleWindow("lyrics");
   useHitRegion(".lyrics-root", 18, 8);
 
+  // The karaoke wipe and every stage property are written here without React
+  // re-renders: one frame loop sets `--line-fill` on the root.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
   const [track, setTrack] = useState<MediaInfo | null>(null);
   const [art, setArt] = useState<string | null>(null);
   const [lines, setLines] = useState<LyricLine[] | null>(null);
@@ -678,6 +682,43 @@ export function LyricsModule() {
 
   const synced = lines !== null && lines.length > 0 && lines[0].ms >= 0;
   const active = synced ? activeIndex(lines, positionMs) : -1;
+
+  // Karaoke progress for the line being sung: 0 at its stamp, 1 when the next
+  // line starts. A frame loop (not the 250ms clock) keeps the wipe smooth.
+  // While the media is paused the loop holds the last value instead of
+  // clearing it, so a pause keeps the light on the word being sung. The loop
+  // keeps reading the position, so a seek while paused still lands correctly.
+  const playing = track?.status === "playing";
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    if (!synced || !lyrics.animation || !lines) {
+      root.style.setProperty("--line-fill", "0");
+      return;
+    }
+    let frame = 0;
+    let written = "";
+    const step = () => {
+      const { positionMs: base, at, playing: running } = anchor.current;
+      const position = base + (running ? Math.max(0, Date.now() - at) : 0) + lyrics.offsetMs;
+      const index = activeIndex(lines, position);
+      if (index >= 0) {
+        const start = lines[index].ms;
+        const next = lines[index + 1]?.ms ?? start + 4000;
+        const span = Math.max(400, next - start);
+        const progress = Math.min(1, Math.max(0, (position - start) / span)).toFixed(4);
+        if (progress !== written) {
+          written = progress;
+          root.style.setProperty("--line-fill", progress);
+        }
+      }
+      frame = window.requestAnimationFrame(step);
+    };
+    frame = window.requestAnimationFrame(step);
+    // No reset here: a new run (seek, offset change) writes the right value on
+    // its first frame, so clearing first would only flash an empty line.
+    return () => window.cancelAnimationFrame(frame);
+  }, [lines, synced, lyrics.animation, lyrics.offsetMs]);
   const visible = useMemo(() => {
     if (!lines) return [];
     if (!synced) return lines.slice(0, 4).map((line, index) => ({ line, index, active: -1 }));
@@ -711,6 +752,17 @@ export function LyricsModule() {
       void unlisten.then((off) => off());
     };
   }, [fullscreen, update]);
+  // Words enter across the line's sung time: a short line staggers slowly, a
+  // long one tightens up, so the words are always in place before the next line
+  // starts. Only the sung row animates, so one value on the root serves it.
+  const wordGap = (() => {
+    if (!synced || !lines || active < 0) return 45;
+    const line = lines[active];
+    const count = line.text.split(/\s+/).filter(Boolean).length;
+    const lineMs = Math.max(700, (lines[active + 1]?.ms ?? line.ms + 4000) - line.ms);
+    return Math.min(70, Math.max(16, Math.round(lineMs / (count + 2))));
+  })();
+
   const bgStyle = { ...moduleBackground(lyrics.bgTransparency), color: lyrics.textColor || undefined };
   // Every text-style value is a CSS custom property, so a change repaints the
   // lines without rebuilding the markup.
@@ -725,6 +777,7 @@ export function LyricsModule() {
     "--lyrics-word-space": `${text.wordSpacing / 100}em`,
     "--lyrics-leading": String(text.lineHeight / 100),
     "--lyrics-active-scale": String(text.activeScale / 100),
+    "--word-gap": `${wordGap}ms`,
     ...textEffectVars(text.textEffect, text.effectIntensity),
     "--lyrics-active": text.activeColor || undefined,
     "--lyrics-idle": text.idleColor || undefined,
@@ -760,9 +813,12 @@ export function LyricsModule() {
     body = note("Instrumental track.");
   } else {
     body = (
-      // Re-keyed per active line so each new line eases in instead of jumping.
-      <div className="lyrics-lines" key={synced ? active : "plain"}>
-        {visible.map(({ line, index, active: current }) => {
+      // Each row keeps its slot, so a new line never rerolls the whole sheet:
+      // the rows stay put and only their text changes. The sung row carries a
+      // second copy of its words that is clipped to the sung part, which is the
+      // karaoke wipe.
+      <div className="lyrics-lines">
+        {visible.map(({ line, index, active: current }, slot) => {
           const tone =
             current < 0
               ? ""
@@ -771,9 +827,21 @@ export function LyricsModule() {
                 : index < current
                   ? " is-past"
                   : " is-next";
+          const karaoke = index === current && lyrics.animation;
           return (
-            <div key={`${line.ms}-${index}`} className={`lyrics-line${tone}`}>
-              {decorateWords(line.text, lyrics.wordEmoji, lyrics.animation)}
+            <div key={`slot-${slot}`} className={`lyrics-line${tone}`}>
+              <span key={`${line.ms}-${index}`} className="lyrics-line-text">
+                {decorateWords(line.text, lyrics.wordEmoji, lyrics.animation)}
+              </span>
+              {karaoke && (
+                <span
+                  key={`fill-${line.ms}-${index}`}
+                  className="lyrics-fill"
+                  aria-hidden="true"
+                >
+                  {decorateWords(line.text, lyrics.wordEmoji, lyrics.animation)}
+                </span>
+              )}
             </div>
           );
         })}
@@ -783,13 +851,14 @@ export function LyricsModule() {
 
   return (
     <div
+      ref={rootRef}
       className="lyrics-root"
       data-align={lyrics.align}
       data-glow={text.glow ? "on" : "off"}
       data-motion={lyrics.animation ? "on" : "off"}
       data-fullscreen={fullscreen ? "on" : "off"}
       data-synced={synced ? "on" : "off"}
-      data-playing={track?.status === "playing" ? "on" : "off"}
+      data-playing={playing ? "on" : "off"}
       style={{ ...bgStyle, ...textStyle }}
       {...drag}
     >

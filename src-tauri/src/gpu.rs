@@ -82,7 +82,8 @@ mod imp {
     pub struct GpuTemp {
         module: *mut c_void,
         ctx: *mut c_void,
-        adapter: i32,
+        /// Every present adapter, in ADL's order.
+        adapters: Vec<i32>,
         destroy: DestroyFn,
         query: QueryFn,
     }
@@ -171,16 +172,23 @@ mod imp {
                     FreeLibrary(module);
                     return None;
                 }
-                let adapter = adapters
+                // A hybrid laptop can list the integrated adapter first, and
+                // only one of them answers the die sensor, so keep them all.
+                let present: Vec<i32> = adapters
                     .iter()
-                    .find(|a| a.present != 0)
+                    .filter(|a| a.present != 0)
                     .map(|a| a.adapter_index)
-                    .unwrap_or(0);
+                    .collect();
+                if present.is_empty() {
+                    destroy(ctx);
+                    FreeLibrary(module);
+                    return None;
+                }
 
                 Some(Self {
                     module,
                     ctx,
-                    adapter,
+                    adapters: present,
                     destroy,
                     query,
                 })
@@ -189,19 +197,20 @@ mod imp {
 
         /// GPU die temperature in °C, when the driver reports one.
         pub fn read(&self) -> Option<f32> {
-            let mut data = PmlogData {
-                size: std::mem::size_of::<PmlogData>() as i32,
-                sensors: [SensorData { supported: 0, value: 0 }; 256],
-            };
-            let rc = unsafe { (self.query)(self.ctx, self.adapter, &mut data) };
-            if rc != 0 {
-                return None;
+            for &adapter in &self.adapters {
+                let mut data = PmlogData {
+                    size: std::mem::size_of::<PmlogData>() as i32,
+                    sensors: [SensorData { supported: 0, value: 0 }; 256],
+                };
+                if unsafe { (self.query)(self.ctx, adapter, &mut data) } != 0 {
+                    continue;
+                }
+                let sensor = data.sensors[SENSOR_EDGE_TEMP];
+                if sensor.supported != 0 && (1..=150).contains(&sensor.value) {
+                    return Some(sensor.value as f32);
+                }
             }
-            let sensor = data.sensors[SENSOR_EDGE_TEMP];
-            if sensor.supported == 0 || !(1..=150).contains(&sensor.value) {
-                return None;
-            }
-            Some(sensor.value as f32)
+            None
         }
     }
 
