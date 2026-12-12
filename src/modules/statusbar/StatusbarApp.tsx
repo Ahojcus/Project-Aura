@@ -631,22 +631,25 @@ export function StatusbarApp() {
               }
             >
               <span className="sb-label">WX</span>
-              {weather && weatherTemp != null
-                ? `${weatherSymbol(weather.code)} ${weatherTemp}°`
-                : weatherError
-                  ? "—"
-                  : "…"}
+              {weather && weatherTemp != null ? (
+                <span className="sb-slot sb-wx">{weatherSymbol(weather.code)} {weatherTemp}°</span>
+              ) : weatherError ? (
+                <span className="sb-slot sb-wx">—</span>
+              ) : (
+                <span className="sb-slot sb-wx">…</span>
+              )}
             </span>
           )}
           {bar.chips.uptime && (
             <span className="sb-chip" title={sys ? `System uptime ${formatUptime(uptime)}` : undefined}>
               <span className="sb-label">UPTIME</span>
-              {sys ? formatUptime(uptime) : "0h 00m"}
+              <span className="sb-slot sb-uptime">{sys ? formatUptime(uptime) : "0h 00m"}</span>
             </span>
           )}
           {bar.chips.clock && (
             <span className="sb-chip" title={date}>
-              {bar.showDate && <span className="sb-label">{date}</span>} {time}
+              {bar.showDate && <span className="sb-label sb-date">{date}</span>}{" "}
+              <span className="sb-slot sb-time">{time}</span>
             </span>
           )}
         </div>

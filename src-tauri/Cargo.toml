@@ -1,6 +1,6 @@
 [package]
 name = "aura"
-version = "0.8.0"
+version = "0.8.1"
 description = "Functionality-only modular desktop overlay: wallpaper engine, clock, smart notch, to-do and status bar."
 edition = "2021"
 

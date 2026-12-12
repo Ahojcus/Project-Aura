@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   FONT_STACKS,
   moduleBackground,
@@ -570,6 +570,10 @@ export function LyricsModule() {
   // The karaoke wipe and every stage property are written here without React
   // re-renders: one frame loop sets `--line-fill` on the root.
   const rootRef = useRef<HTMLDivElement | null>(null);
+  // The row container: its width is the card's width, and each row's width is
+  // its text. Fitting compares the two so a long line shrinks instead of being
+  // cut at the card edge.
+  const linesRef = useRef<HTMLDivElement | null>(null);
 
   const [track, setTrack] = useState<MediaInfo | null>(null);
   const [art, setArt] = useState<string | null>(null);
@@ -752,6 +756,42 @@ export function LyricsModule() {
       void unlisten.then((off) => off());
     };
   }, [fullscreen, update]);
+  // Long lines are shrunk to fit the card instead of being cut at the edge.
+  // The fit factor is written on the root and multiplies every line's size,
+  // so the wipe (a gradient across the whole line) still covers all the words.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const container = linesRef.current;
+    if (!root || !container) return;
+    if (fullscreen) {
+      root.style.setProperty("--lyrics-fit", "1");
+      return;
+    }
+    const fit = () => {
+      const lines = Array.from(container.querySelectorAll(".lyrics-line"));
+      // Transitions on font-size would make the widths animate while we read
+      // them, so measure with transitions off and restore them afterwards.
+      const saved = lines.map((el) => (el as HTMLElement).style.transition);
+      lines.forEach((el) => ((el as HTMLElement).style.transition = "none"));
+      root.style.setProperty("--lyrics-fit", "1");
+      void container.clientWidth;
+      let max = 0;
+      lines.forEach((el) => {
+        if (el.scrollWidth > max) max = el.scrollWidth;
+      });
+      const available = container.clientWidth;
+      if (max > available && available > 0) {
+        const factor = Math.max(0.55, available / max);
+        root.style.setProperty("--lyrics-fit", factor.toFixed(3));
+      }
+      void container.clientWidth;
+      lines.forEach((el, i) => ((el as HTMLElement).style.transition = saved[i]));
+    };
+    fit();
+    const ro = new ResizeObserver(() => fit());
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [visible, fullscreen, lyrics.fontScale, lyrics.style.activeScale, lyrics.lines]);
   // Words enter across the line's sung time: a short line staggers slowly, a
   // long one tightens up, so the words are always in place before the next line
   // starts. Only the sung row animates, so one value on the root serves it.
@@ -817,7 +857,7 @@ export function LyricsModule() {
       // the rows stay put and only their text changes. The sung row carries a
       // second copy of its words that is clipped to the sung part, which is the
       // karaoke wipe.
-      <div className="lyrics-lines">
+      <div className="lyrics-lines" ref={linesRef}>
         {visible.map(({ line, index, active: current }, slot) => {
           const tone =
             current < 0

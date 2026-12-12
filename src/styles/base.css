@@ -1121,6 +1121,33 @@ select {
   width: 5.4ch;
 }
 
+/* Weather: symbol plus temperature, e.g. "⛅ -12°". The widest glyph is 7.34ch
+   (mono), so 8ch holds it in every bar font. */
+.sb-slot.sb-wx {
+  width: 8ch;
+  text-align: left;
+}
+
+/* Uptime: "365d 23h" is 8.00ch in the widest font (mono). */
+.sb-slot.sb-uptime {
+  width: 9ch;
+  text-align: left;
+}
+
+/* Clock time: "12:59:59 PM" is 11.00ch in the widest font (mono). */
+.sb-slot.sb-time {
+  width: 12ch;
+  text-align: right;
+}
+
+/* Clock date: "WED SEP 30" is up to 70.5px (handwritten). 13ch holds it in
+   every bar font, with the label's letter spacing included. */
+.sb-label.sb-date {
+  display: inline-block;
+  width: 13ch;
+  text-align: right;
+}
+
 /* "Pause" and "Play" differ in width; the button keeps one slot so the bar
    does not shift when playback stops. A fixed `em` width, not a minimum:
    "PAUSE" is 4.08em in the widest bar font (Segoe Script at 9px); 4.4em holds
@@ -3342,6 +3369,7 @@ body[data-module="edgelight"] {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  --lyrics-fit: 1;
   width: 100%;
   height: 100%;
   padding: 12px 20px 14px;
@@ -3583,7 +3611,7 @@ body[data-module="edgelight"] {
 
 .lyrics-line {
   position: relative;
-  font-size: calc(var(--lyrics-size, 15px) * var(--lyrics-scale, 1));
+  font-size: calc(var(--lyrics-size, 15px) * var(--lyrics-scale, 1) * var(--lyrics-fit, 1));
   font-family: var(--module-font, inherit);
   font-weight: var(--lyrics-weight, 600);
   font-style: var(--lyrics-italic, normal);
@@ -3617,7 +3645,7 @@ body[data-module="edgelight"] {
    recede by age so the eye lands on the current one first. */
 .lyrics-line.is-active {
   font-size: calc(
-    var(--lyrics-size, 15px) * var(--lyrics-scale, 1) * var(--lyrics-active-scale, 1.233)
+    var(--lyrics-size, 15px) * var(--lyrics-scale, 1) * var(--lyrics-fit, 1) * var(--lyrics-active-scale, 1.233)
   );
   color: var(--lyrics-active, var(--fg));
   opacity: 1;

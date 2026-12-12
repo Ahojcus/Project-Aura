@@ -1,7 +1,7 @@
 {
   "name": "aura-functional",
   "private": true,
-  "version": "0.8.0",
+  "version": "0.8.1",
   "type": "module",
   "description": "Functionality-only modular desktop overlay: wallpaper engine, clock, smart notch, to-do, status bar and settings.",
   "scripts": {
