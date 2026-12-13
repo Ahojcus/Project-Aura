@@ -1130,10 +1130,6 @@ pub fn enforce_edge_geometry(app: &AppHandle) {
     static DRIFT: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, u8>>> =
         std::sync::OnceLock::new();
     let drift = DRIFT.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-    let wanted = notch_geometry()
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default();
     let toolbar = (unsafe { FindWindowW(w!("Tauri Window"), w!("Fancy Toolbar")) })
         .ok()
         .filter(|h| !h.0.is_null());
@@ -1143,7 +1139,13 @@ pub fn enforce_edge_geometry(app: &AppHandle) {
         if base != "notch" && base != "statusbar" {
             continue;
         }
-        let Some((x, y, cw, ch)) = wanted.get(&label).copied() else { continue };
+        let Some((x, y, cw, ch)) = notch_geometry()
+            .lock()
+            .ok()
+            .and_then(|g| g.get(&label).copied())
+        else {
+            continue;
+        };
         let Some(hwnd) = hwnd_of(&window) else { continue };
         if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
             continue;

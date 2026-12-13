@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { moduleBackground, moduleFontStyle, useModuleWindow, useSettings } from "../../store/settings";
 import {
   formatRate,
@@ -330,6 +330,9 @@ export function StatusbarApp() {
   // position is re-applied after the bar lays itself out. The display version
   // re-runs this after a monitor hotplug.
   const manualPos = winConf.x != null && winConf.y != null && !ownMonitor;
+  // Remember the last thickness so a thickness change can keep the bar flush
+  // on its edge instead of re-applying a stale manual Y.
+  const prevThicknessRef = useRef<number | null>(null);
   /* The native window is revealed before this page measures itself, so paint
    * nothing until the bar has been placed on its configured edge. Painting
    * first showed the bar at the window's default spot and then dropped it into
@@ -337,6 +340,11 @@ export function StatusbarApp() {
   const [placed, setPlaced] = useState(false);
   useEffect(() => {
     let cancelled = false;
+    // A thickness change must keep the bar flush on its edge: re-applying the
+    // saved manual Y would hang the bar off the bottom of the screen.
+    const thicknessChanged =
+      prevThicknessRef.current !== null && prevThicknessRef.current !== bar.thickness;
+    prevThicknessRef.current = bar.thickness;
     void invoke("statusbar_apply_layout", {
       placement: bar.placement,
       thickness: bar.thickness,
@@ -352,6 +360,7 @@ export function StatusbarApp() {
       if (cancelled) return;
       setPlaced(true);
       if (!manualPos) return;
+      if (thicknessChanged) return;
       void invoke("window_apply", {
         label: windowLabel,
         x: winConf.x,
