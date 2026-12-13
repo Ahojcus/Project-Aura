@@ -164,10 +164,9 @@ pub(crate) fn show_settings(app: &AppHandle) {
 /// fullscreen lyrics stage is up, so it can be put back exactly once.
 static SETTINGS_ABOVE_STAGE: AtomicBool = AtomicBool::new(false);
 
-/// Bring the Settings panel above a fullscreen lyrics stage. A stage assigned
-/// to the always-on-top layer would draw over the panel and leave it
-/// unreachable, so the panel joins that layer just above the stage while the
-/// stage is up. A hidden stage or panel needs nothing.
+/// Bring the Settings panel above a fullscreen lyrics stage. A stage fills its
+/// display above every app, so the panel joins that band just above the stage
+/// while the stage is up. A hidden stage or panel needs nothing.
 fn raise_settings_above_stage(app: &AppHandle) {
     #[cfg(windows)]
     {
@@ -184,16 +183,10 @@ fn raise_settings_above_stage(app: &AppHandle) {
         }
         let Some(hwnd) = hwnd_of(&settings) else { return };
         use windows::Win32::UI::WindowsAndMessaging::{
-            GetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
-            SWP_NOOWNERZORDER, SWP_NOSIZE, WS_EX_TOPMOST,
+            SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
         };
-        // Only a stage in the always-on-top band can outrank the focused
-        // panel; a normal stage already sinks below it, so it needs nothing.
-        let Some(stage_hwnd) = hwnd_of(&stage) else { return };
-        let ex = unsafe { GetWindowLongPtrW(stage_hwnd, GWL_EXSTYLE) };
-        if ex & (WS_EX_TOPMOST.0 as isize) == 0 {
-            return;
-        }
+        // Every stage fills a display above all apps, so the panel joins that
+        // band whenever one is up. It is placed last, on top of the stage.
         SETTINGS_ABOVE_STAGE.store(true, Ordering::Relaxed);
         // HWND_TOPMOST puts the panel at the top of the always-on-top band,
         // above the stage, without moving or resizing it.
@@ -511,12 +504,12 @@ pub fn window_apply(
     }
     let Some(w) = app.get_webview_window(&label) else { return };
 
-    if let Some(l) = level {
+    if let Some(l) = &level {
         // The wallpaper (main + per-display extras) is always forced to the
         // very bottom (embedded behind the desktop icons), whatever layer the
         // stored configuration says — apps must never end up behind it.
         let forced = label == "wallpaper" || label.starts_with("wallpaper_");
-        apply_level(&app, &w, if forced { "bottommost" } else { &l });
+        apply_level(&app, &w, if forced { "bottommost" } else { l });
         // Remember each module's level + the shared priority list so a later
         // module reveal (set_module_visible) keeps the same stacking.
         if !forced {
@@ -528,7 +521,7 @@ pub fn window_apply(
             }
         }
         if !forced && matches!(l.as_str(), "topmost" | "bottommost") {
-            band_restack(&app, &l, &order_locked().lock().unwrap().clone());
+            band_restack(&app, l, &order_locked().lock().unwrap().clone());
         }
     }
     let target_monitor = resolve_monitor(&app, monitor);
@@ -543,15 +536,22 @@ pub fn window_apply(
             let rect = (mon.position().x, mon.position().y, size.width, size.height);
             fullscreen_rects().lock().unwrap().insert(label.clone(), rect);
             apply_fullscreen_rect(&w, rect);
+            // The layer setting belongs to the small card; a stage that fills a
+            // display stays above every app and the taskbar while it is up.
+            apply_level(&app, &w, "topmost");
             set_lyrics_stage_escape(&app, true);
         }
     } else {
         // Turning fullscreen off restores the small lyrics card before the
         // placement below, so it measures the windowed size, not the monitor's.
         if lyrics_card {
-            fullscreen_rects().lock().unwrap().remove(&label);
+            let was_stage = fullscreen_rects().lock().unwrap().remove(&label).is_some();
             set_lyrics_stage_escape(&app, false);
             drop_settings_above_stage(&app);
+            // Leaving the stage hands the window back to the stored layer.
+            if was_stage {
+                apply_level(&app, &w, level.as_deref().unwrap_or("normal"));
+            }
             let (ws, hs) = capacity.unwrap_or((1.0, 1.0));
             if let Some((_, dw, dh)) = DEFAULT_SIZES.iter().find(|(l, _, _)| *l == "lyrics") {
                 let _ = w.set_size(tauri::LogicalSize::new(
@@ -591,6 +591,10 @@ pub fn window_apply(
         // cursor APIs here because they can block the window thread while the
         // window is hidden during startup.
     } else if let Some(ct) = click_through {
+        // A fullscreen stage behaves like a real window: it takes the pointer and
+        // the keyboard, so a click on it cannot reach the app behind it. The
+        // card's own click-through setting returns when the stage ends.
+        let ct = ct && !stage_is_up(&label);
         let _ = w.set_ignore_cursor_events(ct);
         let _ = w.set_focusable(!ct);
     }
@@ -625,6 +629,10 @@ fn is_wallpaper_window(app: &AppHandle, window: &tauri::WebviewWindow) -> bool {
 
 
 fn apply_level(app: &AppHandle, window: &tauri::WebviewWindow, level: &str) {
+    // A display-filling stage outranks its card's layer: re-showing, uncloaking
+    // or re-placing it must never drop it back under other apps. The card's own
+    // layer returns when the stage ends and its rect entry is removed.
+    let level = if stage_is_up(window.label()) { "topmost" } else { level };
     match level {
         "topmost" => {
             if is_wallpaper_window(app, window) {
@@ -636,6 +644,10 @@ fn apply_level(app: &AppHandle, window: &tauri::WebviewWindow, level: &str) {
                 return;
             }
             let _ = window.set_always_on_top(true);
+            // Tauri only dispatches that, so apply the band now: a later raise of
+            // the Settings panel must land above this window, not under it.
+            #[cfg(windows)]
+            set_topmost(window);
             #[cfg(windows)]
             set_noactivate(window, false);
             // A fullscreen lyrics stage rising into this band must never end
@@ -704,6 +716,26 @@ pub fn window_focus_restack(app: &AppHandle, label: &str) {
     band_restack(app, "bottommost", &order_locked().lock().unwrap().clone());
     #[cfg(not(windows))]
     let _ = app.get_webview_window(label).map(|w| w.set_always_on_top(false));
+}
+
+/// Put the window at the top of the always-on-top band, on the spot.
+#[cfg(windows)]
+fn set_topmost(window: &tauri::WebviewWindow) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    };
+    let Some(hwnd) = hwnd_of(window) else { return };
+    let _ = unsafe {
+        SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        )
+    };
 }
 
 /// Push the window to the very bottom of the z-stack (just above the desktop
@@ -847,6 +879,15 @@ fn apply_fullscreen_rect(window: &tauri::WebviewWindow, rect: (i32, i32, u32, u3
     let (x, y, w, h) = rect;
     let _ = window.set_size(tauri::PhysicalSize::new(w.max(1), h.max(1)));
     let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+}
+
+/// True while `label` fills a display as a stage. The rect entry is added when
+/// the stage appears and removed when it ends.
+fn stage_is_up(label: &str) -> bool {
+    fullscreen_rects()
+        .lock()
+        .map(|rects| rects.contains_key(label))
+        .unwrap_or(false)
 }
 
 /// Whether a full-display lyrics stage is on screen and waiting for Esc.
