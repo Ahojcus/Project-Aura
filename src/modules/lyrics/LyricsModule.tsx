@@ -743,17 +743,23 @@ export function LyricsModule() {
   const drag =
     draggable && !fullscreen ? { onPointerDown: dragHandle, title: "Drag to move" } : {};
 
-  // Esc leaves the stage so the Settings window can be reached again. The
-  // click-through overlay never takes keyboard focus, so Esc is registered as a
-  // system shortcut on the native side while fullscreen.
+  // Esc leaves the stage so the Settings window can be reached again. Its key
+  // events only reach the page while the stage has focus, so the page handles
+  // them itself; the native hook covers the case where another app is focused.
   const update = useSettings((s) => s.update);
   useEffect(() => {
-    if (!fullscreen || !hasTauri()) return;
-    const unlisten = listen("aura:lyrics-exit-fullscreen", () => {
-      update({ lyrics: { fullscreen: false } });
-    });
+    if (!fullscreen) return;
+    const leave = () => update({ lyrics: { fullscreen: false } });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      leave();
+    };
+    window.addEventListener("keydown", onKey);
+    const unlisten = hasTauri() ? listen("aura:lyrics-exit-fullscreen", leave) : null;
     return () => {
-      void unlisten.then((off) => off());
+      window.removeEventListener("keydown", onKey);
+      if (unlisten) void unlisten.then((off) => off());
     };
   }, [fullscreen, update]);
   // Long lines are shrunk to fit the card instead of being cut at the edge.
