@@ -1565,8 +1565,18 @@ pub fn cloak_apply(app: AppHandle, active: bool, modules: Vec<String>) {
                 let _ = window.hide();
                 #[cfg(windows)]
                 if label == "statusbar" {
+                    // The reservation is owned by the bar's hidden carrier, not by
+                    // the bar window. Removing it under the bar's own hwnd leaves
+                    // the reserved strip behind while the bar is hidden.
                     if let Some(hwnd) = hwnd_of(&window) {
-                        crate::appbar::release(hwnd.0 as isize);
+                        let key = hwnd.0 as isize;
+                        let app = app.clone();
+                        let _ = app.run_on_main_thread(move || {
+                            let carrier = crate::appbar::carrier(key);
+                            if carrier != 0 {
+                                crate::appbar::release(carrier);
+                            }
+                        });
                     }
                 }
             } else if enabled {
