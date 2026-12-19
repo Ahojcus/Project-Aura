@@ -70,15 +70,27 @@ fn main() {
             {
                 // Tauri and the webview's document-title sync can put the window
                 // style and title back, so the modules are guarded on a short tick.
-                let chrome = app.handle().clone();
-                std::thread::spawn(move || loop {
-                    std::thread::sleep(std::time::Duration::from_millis(50));
-                    commands::enforce_module_chrome(&chrome);
-                });
-                let handle = app.handle().clone();
-                std::thread::spawn(move || loop {
-                    std::thread::sleep(std::time::Duration::from_millis(200));
-                    commands::enforce_edge_geometry(&handle);
+                // Never clone a Tauri runtime handle off the main thread: route
+                // the handle-touching work through run_on_main_thread.
+                let handle = std::sync::Arc::new(app.handle().clone());
+                std::thread::spawn(move || {
+                    let mut ticks: u32 = 0;
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        ticks = ticks.wrapping_add(1);
+                        let runner = std::sync::Arc::clone(&handle);
+                        let work = std::sync::Arc::clone(&handle);
+                        let _ = runner.run_on_main_thread(move || {
+                            commands::enforce_module_chrome(&work);
+                        });
+                        if ticks % 4 == 0 {
+                            let runner = std::sync::Arc::clone(&handle);
+                            let work = std::sync::Arc::clone(&handle);
+                            let _ = runner.run_on_main_thread(move || {
+                                commands::enforce_edge_geometry(&work);
+                            });
+                        }
+                    }
                 });
             }
             create_wallpaper_extras(app)?;
@@ -239,14 +251,12 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 /// exist. Hold module reveal and the settings panel until the shell tray is up
 /// and monitors are enumerable, then mark startup ready for the webviews.
 fn spawn_startup_settle(app: tauri::AppHandle, autostart: bool) {
+    let app = std::sync::Arc::new(app);
     std::thread::spawn(move || {
         if autostart {
             let deadline = std::time::Instant::now() + Duration::from_secs(12);
             loop {
-                let monitors_ready = app
-                    .available_monitors()
-                    .map(|monitors| !monitors.is_empty())
-                    .unwrap_or(false);
+                let monitors_ready = crate::monit::display_count() > 0;
                 #[cfg(windows)]
                 let shell_ready = {
                     use windows::core::{w, PCWSTR};
@@ -271,7 +281,11 @@ fn spawn_startup_settle(app: tauri::AppHandle, autostart: bool) {
         let _ = app.emit("aura:startup-settled", ());
         let _ = app.emit("aura:displays-changed", ());
         if autostart {
-            commands::show_settings(&app);
+            let app2 = std::sync::Arc::clone(&app);
+            let runner = std::sync::Arc::clone(&app);
+            let _ = runner.run_on_main_thread(move || {
+                commands::show_settings(&*app2);
+            });
         }
     });
 }

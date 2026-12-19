@@ -165,13 +165,14 @@ fn run_loop(state: crate::commands::SysState) {
 // ---------------------------------------------------------------------------
 
 pub fn spawn_wallpaper_pause_thread(app: tauri::AppHandle) {
+    let app = std::sync::Arc::new(app);
     std::thread::Builder::new()
         .name("wallpaper-pause".into())
         .spawn(move || pause_loop(app))
         .expect("spawn wallpaper pause thread");
 }
 
-fn pause_loop(app: tauri::AppHandle) {
+fn pause_loop(app: std::sync::Arc<tauri::AppHandle>) {
     loop {
         let mode = WALLPAPER_PAUSE_MODE.load(Ordering::Relaxed);
         let battery = PAUSE_ON_BATTERY.load(Ordering::Relaxed) && on_battery();
@@ -376,38 +377,113 @@ pub fn active_window_info() -> ActiveWindowInfo {
     ActiveWindowInfo::default()
 }
 
+/// Enumerate every monitor the OS reports. Returns (left, top, right, bottom,
+/// scale) per display. Shared by display_count and monitor_signature; runs
+/// entirely on Win32 so no Tauri handle is touched off the main thread.
+#[cfg(windows)]
+fn enumerate_monitors_raw() -> Vec<(i32, i32, i32, i32, f64)> {
+    use windows::Win32::Foundation::{LPARAM, RECT};
+    use windows::Win32::Graphics::Gdi::{
+        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+    };
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+
+    struct Ctx {
+        out: Vec<(i32, i32, i32, i32, f64)>,
+    }
+    unsafe extern "system" fn cb(
+        hmonitor: HMONITOR,
+        _hdc: HDC,
+        _lprect: *mut RECT,
+        lparam: LPARAM,
+    ) -> windows::Win32::Foundation::BOOL {
+        let ctx = &mut *(lparam.0 as *mut Ctx);
+        let mut info = MONITORINFO::default();
+        info.cbSize = core::mem::size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(hmonitor, &mut info).as_bool() {
+            let r = info.rcMonitor;
+            let mut dx = 96u32;
+            let mut dy = 96u32;
+            let _ = GetDpiForMonitor(hmonitor, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+            ctx.out
+                .push((r.left, r.top, r.right, r.bottom, dx as f64 / 96.0));
+        }
+        windows::Win32::Foundation::BOOL(1)
+    }
+    let mut ctx = Ctx { out: Vec::new() };
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(cb), LPARAM(&mut ctx as *mut _ as isize));
+    }
+    ctx.out
+}
+
+/// Number of monitors currently reported by the OS. Safe to call from any
+/// thread: it never touches a Tauri runtime handle.
+pub fn display_count() -> usize {
+    #[cfg(windows)]
+    {
+        enumerate_monitors_raw().len()
+    }
+    #[cfg(not(windows))]
+    {
+        1
+    }
+}
+
+#[cfg(windows)]
+fn monitor_signature() -> String {
+    let mut list: Vec<String> = enumerate_monitors_raw()
+        .into_iter()
+        .map(|(l, t, r, b, scale)| {
+            let w = (r - l) as u32;
+            let h = (b - t) as u32;
+            format!("{}x{}+{}+{}@{}", w, h, l, t, scale)
+        })
+        .collect();
+    list.sort();
+    list.join("|")
+}
+
+/// Signature used by the display-watch thread. On Windows this is the Win32
+/// monitor signature; elsewhere it falls back to Tauri's monitor list.
+fn current_display_signature(app: &std::sync::Arc<tauri::AppHandle>) -> String {
+    #[cfg(windows)]
+    {
+        let _ = app;
+        monitor_signature()
+    }
+    #[cfg(not(windows))]
+    {
+        let mut list: Vec<String> = app
+            .available_monitors()
+            .unwrap_or_default()
+            .iter()
+            .map(|m| {
+                let size = m.size();
+                let pos = m.position();
+                format!(
+                    "{}x{}+{}+{}@{}",
+                    size.width, size.height, pos.x, pos.y, m.scale_factor()
+                )
+            })
+            .collect();
+        list.sort();
+        list.join("|")
+    }
+}
+
 /// Emit `aura:displays-changed` whenever the monitor topology changes.
 /// Monitors enumerate late at boot and on DisplayPort hotplug, so geometry
 /// restored before the display appears would otherwise stay stale.
-pub fn spawn_display_thread(app: AppHandle) {
+pub fn spawn_display_thread(app: tauri::AppHandle) {
+    let app = std::sync::Arc::new(app);
     std::thread::Builder::new()
         .name("display-watch".into())
         .spawn(move || {
-            let signature = |app: &AppHandle| -> String {
-                let mut list: Vec<String> = app
-                    .available_monitors()
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|m| {
-                        let size = m.size();
-                        let pos = m.position();
-                        format!(
-                            "{}x{}+{}+{}@{}",
-                            size.width,
-                            size.height,
-                            pos.x,
-                            pos.y,
-                            m.scale_factor()
-                        )
-                    })
-                    .collect();
-                list.sort();
-                list.join("|")
-            };
-            let mut last = signature(&app);
+            let mut last = current_display_signature(&app);
             loop {
                 std::thread::sleep(Duration::from_secs(3));
-                let now = signature(&app);
+                let now = current_display_signature(&app);
                 if now != last {
                     last = now;
                     let _ = app.emit("aura:displays-changed", serde_json::json!({}));
@@ -421,6 +497,7 @@ pub fn spawn_display_thread(app: AppHandle) {
 /// a monitor. The payload names that monitor so only overlays on the affected
 /// display hide; overlays on another monitor stay visible.
 pub fn spawn_fullscreen_thread(app: AppHandle) {
+    let app = std::sync::Arc::new(app);
     std::thread::Builder::new()
         .name("fullscreen-watch".into())
         .spawn(move || {

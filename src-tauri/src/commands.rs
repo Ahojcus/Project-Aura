@@ -249,28 +249,14 @@ pub fn set_module_visible(
         set_wallpaper_desired(&label, visible);
         #[cfg(windows)]
         if visible {
-            if let Some(w) = app.get_webview_window(&label) {
-                show_wallpaper_backdrop(&w);
-            }
             // WebView2 may not have a usable top-level handle during the first
-            // settings-sync pass. Re-query for a short interval instead of
-            // keeping a handle that was never ready.
-            let app_retry = app.clone();
-            let label_retry = label.clone();
-            std::thread::spawn(move || {
-                for _ in 0..20 {
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                    if !wallpaper_should_show(&label_retry) {
-                        return;
-                    }
-                    if let Some(w) = app_retry.get_webview_window(&label_retry) {
-                        if hwnd_of(&w).is_some() {
-                            show_wallpaper_backdrop(&w);
-                            return;
-                        }
-                    }
-                }
-            });
+            // settings-sync pass. Reveal through the main thread, retrying until
+            // the handle is ready instead of keeping one that was never ready.
+            reveal_wallpaper_backdrop_when_ready(
+                std::sync::Arc::new(app.clone()),
+                label.clone(),
+                20,
+            );
         } else if let Some(w) = app.get_webview_window(&label) {
             if let Some(hwnd) = hwnd_of(&w) {
                 crate::wallpaper_win::hide_async(hwnd.0 as isize);
@@ -898,7 +884,7 @@ static LYRICS_STAGE_ESCAPE: AtomicBool = AtomicBool::new(false);
 /// a system shortcut instead; the frontend leaves fullscreen when it fires.
 /// The app handle the low-level Esc hook emits its exit event through.
 #[cfg(windows)]
-static LYRICS_HOOK_APP: Mutex<Option<AppHandle>> = Mutex::new(None);
+static LYRICS_HOOK_APP: Mutex<Option<std::sync::Arc<AppHandle>>> = Mutex::new(None);
 
 /// Thread running the low-level Esc hook, so ending fullscreen can stop it.
 #[cfg(windows)]
@@ -975,7 +961,7 @@ fn set_lyrics_stage_escape(app: &AppHandle, active: bool) {
     #[cfg(windows)]
     {
         if let Ok(mut slot) = LYRICS_HOOK_APP.lock() {
-            *slot = active.then(|| app.clone());
+            *slot = active.then(|| std::sync::Arc::new(app.clone()));
         }
         if !active {
             // Wake the hook thread; it unhooks and exits.
@@ -1825,21 +1811,41 @@ fn wallpaper_display_label(x: i32, y: i32) -> String {
 /// Called by the main wallpaper page whenever the module is enabled or the
 /// per-display assignment changes. `visible = false` hides every extra.
 #[cfg(windows)]
-fn schedule_existing_wallpaper_show(app: AppHandle, label: String) {
+/// Reveal a wallpaper backdrop once its webview has a usable HWND, retrying
+/// for `attempts` rounds. All handle access happens on the main thread.
+fn reveal_wallpaper_backdrop_when_ready(app: std::sync::Arc<AppHandle>, label: String, attempts: usize) {
     std::thread::spawn(move || {
-        for _ in 0..50 {
-            std::thread::sleep(std::time::Duration::from_millis(100));
+        for i in 0..attempts {
+            if i > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
             if !wallpaper_should_show(&label) {
                 return;
             }
-            if let Some(window) = app.get_webview_window(&label) {
-                if hwnd_of(&window).is_some() {
-                    show_wallpaper_backdrop(&window);
-                    return;
+            let (tx, rx) = std::sync::mpsc::channel();
+            let app = std::sync::Arc::clone(&app);
+            let runner = std::sync::Arc::clone(&app);
+            let lbl = label.clone();
+            let _ = runner.run_on_main_thread(move || {
+                let mut done = false;
+                if let Some(window) = app.get_webview_window(&lbl) {
+                    if hwnd_of(&window).is_some() {
+                        show_wallpaper_backdrop(&window);
+                        done = true;
+                    }
                 }
+                let _ = tx.send(done);
+            });
+            if rx.recv_timeout(std::time::Duration::from_millis(1000)).unwrap_or(false) {
+                return;
             }
         }
     });
+}
+
+#[cfg(windows)]
+fn schedule_existing_wallpaper_show(app: AppHandle, label: String) {
+    reveal_wallpaper_backdrop_when_ready(std::sync::Arc::new(app), label, 50);
 }
 
 #[cfg(not(windows))]
@@ -2047,18 +2053,28 @@ pub fn module_sync_displays(
         }
 
         // Give freshly created webviews a beat to load, then reveal them.
-        let handle = app2.clone();
+        let handle = std::sync::Arc::new(app2.clone());
         let module3 = module2.clone();
         let level3 = level2.clone();
+        let targets = targets.clone();
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(400));
-            for (x, y) in targets {
-                let label = format!("{}_{}_{}", module3, x, y);
-                if let Some(window) = handle.get_webview_window(&label) {
-                    let _ = window.show();
-                    apply_level(&handle, &window, &level3);
+            let runner = std::sync::Arc::clone(&handle);
+            let _ = runner.run_on_main_thread({
+                let handle = std::sync::Arc::clone(&handle);
+                let module3 = module3.clone();
+                let level3 = level3.clone();
+                let targets = targets.clone();
+                move || {
+                    for (x, y) in targets {
+                        let label = format!("{}_{}_{}", module3, x, y);
+                        if let Some(window) = handle.get_webview_window(&label) {
+                            let _ = window.show();
+                            apply_level(&handle, &window, &level3);
+                        }
+                    }
                 }
-            }
+            });
         });
     });
 }

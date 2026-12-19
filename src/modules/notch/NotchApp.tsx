@@ -642,8 +642,15 @@ export function NotchApp() {
     if (pinned) return;
     // Smart-Notch lesson: never collapse while the user is typing in a panel
     // (adding a task, searching apps). Escape / the dot / Close still work.
+    // Only typing fields keep the panel open; a clicked button must not lock
+    // the auto-close, otherwise the notch never closes on its own.
     const focused = document.activeElement;
-    if (focused instanceof HTMLElement && focused.closest(".notch-panel")) return;
+    if (
+      focused instanceof HTMLElement &&
+      (focused.matches("input, textarea, select") || focused.isContentEditable) &&
+      !!focused.closest(".notch-panel")
+    )
+      return;
     closeTimer.current = window.setTimeout(
       () => collapse(),
       Math.max(0, notch.animation.closeDelay),
@@ -935,6 +942,7 @@ export function NotchApp() {
           <RunWidget
             apps={apps}
             autoFocus={activeTab === "run"}
+            onClose={closePanel}
             onRescan={() => {
               if (!hasTauri()) return;
               void invoke("rescan_apps").then(() => setAppsBump((n) => n + 1));
@@ -990,6 +998,7 @@ export function NotchApp() {
             onOpen={(item) => {
               if (item.kind === "text") void invoke("copy_clipboard_text", { text: item.target });
               else void invoke("open_shortcut", { target: item.target });
+              closePanel();
             }}
           />
         );
@@ -1082,7 +1091,10 @@ export function NotchApp() {
                   key={`${c.at_ms}-${i}`}
                   className="notch-list-row"
                   title="Copy this text back to the clipboard"
-                  onClick={() => void invoke("copy_clipboard_text", { text: c.text })}
+                  onClick={() => {
+                    void invoke("copy_clipboard_text", { text: c.text });
+                    closePanel();
+                  }}
                 >
                   <span className="notch-clip-text">{c.text.slice(0, 120)}</span>
                   <span className="notch-muted">{formatAgo(c.at_ms)}</span>
@@ -1101,7 +1113,10 @@ export function NotchApp() {
                 <button
                   key={`${s.target}-${i}`}
                   title={s.target}
-                  onClick={() => void invoke("open_shortcut", { target: s.target })}
+                  onClick={() => {
+                    void invoke("open_shortcut", { target: s.target });
+                    closePanel();
+                  }}
                 >
                   {s.icon ? `${s.icon} ` : ""}
                   {s.name}
@@ -1120,10 +1135,12 @@ export function NotchApp() {
 function RunWidget({
   apps,
   autoFocus,
+  onClose,
   onRescan,
 }: {
   apps: AppInfo[];
   autoFocus: boolean;
+  onClose: () => void;
   onRescan: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -1156,6 +1173,7 @@ function RunWidget({
   const run = (target: string) => {
     void invoke("open_shortcut", { target });
     setQuery("");
+    onClose();
   };
 
   return (
