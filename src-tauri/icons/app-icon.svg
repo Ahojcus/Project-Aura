@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Aura app icon: a soft aura halo with a bold white A on a dark tile. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#261a4a"/>
+      <stop offset="0.5" stop-color="#131022"/>
+      <stop offset="1" stop-color="#080a11"/>
+    </linearGradient>
+    <radialGradient id="aura" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff4fd8" stop-opacity="0.42"/>
+      <stop offset="0.6" stop-color="#8a5cff" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#8a5cff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff5fd8"/>
+      <stop offset="0.5" stop-color="#b95cff"/>
+      <stop offset="1" stop-color="#5b7dff"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.14"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+  </defs>
+  <rect x="28" y="28" width="968" height="968" rx="226" fill="url(#bg)"/>
+  <circle cx="512" cy="500" r="400" fill="url(#aura)"/>
+  <circle cx="512" cy="500" r="336" fill="none" stroke="url(#ring)" stroke-width="58"/>
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+    <g filter="url(#glow)" opacity="0.55" stroke-width="92">
+      <path d="M368 672 L512 356 L656 672"/>
+      <path d="M430 586 L594 586"/>
+    </g>
+    <path d="M368 672 L512 356 L656 672" stroke-width="86"/>
+    <path d="M430 586 L594 586" stroke-width="78"/>
+  </g>
+  <rect x="28" y="28" width="968" height="968" rx="226" fill="none" stroke="url(#edge)" stroke-width="8"/>
+</svg>
