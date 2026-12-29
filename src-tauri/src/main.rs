@@ -11,6 +11,8 @@ mod media;
 mod monit;
 mod wallpaper_win;
 mod clipboard;
+#[cfg(windows)]
+mod runtime_deps;
 
 use std::time::Duration;
 use tauri::{
@@ -20,6 +22,10 @@ use tauri::{
 };
 
 fn main() {
+    // Check the Windows version and WebView2 before Tauri builds any window.
+    #[cfg(windows)]
+    runtime_deps::ensure();
+
     let launched_at_signin = std::env::args().any(|arg| arg == "--autostart");
     let media_state = media::spawn_media_thread();
     let sys_state = monit::spawn_sys_thread();
