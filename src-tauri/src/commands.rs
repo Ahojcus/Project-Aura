@@ -2253,6 +2253,66 @@ fn autostart_target_exe() -> std::path::PathBuf {
 
 const AUTOSTART_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
+/// Add a Start Menu shortcut for Aura so Windows Start search can find it and
+/// launch the full app. Only a missing shortcut is created; a shortcut made by
+/// the installer is left untouched. The target has no `--autostart` argument,
+/// so a search launch opens the full app with the settings panel.
+#[cfg(windows)]
+pub fn ensure_start_menu_shortcut() {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{Interface, PCWSTR};
+    use windows::Win32::Foundation::BOOL;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+
+    let Some(programs) = std::env::var_os("APPDATA").map(|dir| {
+        std::path::PathBuf::from(dir)
+            .join("Microsoft")
+            .join("Windows")
+            .join("Start Menu")
+            .join("Programs")
+    }) else {
+        return;
+    };
+    let link_path = programs.join("Aura.lnk");
+    if link_path.exists() {
+        return;
+    }
+    let exe = autostart_target_exe();
+    if !exe.is_file() {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&programs);
+
+    let wide = |s: &std::ffi::OsStr| -> Vec<u16> {
+        s.encode_wide().chain(std::iter::once(0)).collect()
+    };
+    let exe_w = wide(exe.as_os_str());
+    let link_w = wide(link_path.as_os_str());
+    let desc_w: Vec<u16> = "Aura".encode_utf16().chain(std::iter::once(0)).collect();
+
+    unsafe {
+        // The main thread may already own COM; S_FALSE or a mode mismatch is ok.
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let Ok(link) = CoCreateInstance::<_, IShellLinkW>(&ShellLink, None, CLSCTX_INPROC_SERVER)
+        else {
+            return;
+        };
+        let _ = link.SetPath(PCWSTR(exe_w.as_ptr()));
+        let _ = link.SetDescription(PCWSTR(desc_w.as_ptr()));
+        let _ = link.SetIconLocation(PCWSTR(exe_w.as_ptr()), 0);
+        if let Ok(file) = link.cast::<IPersistFile>() {
+            let _ = file.Save(PCWSTR(link_w.as_ptr()), BOOL(1));
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn ensure_start_menu_shortcut() {}
+
 /// Set once the desktop shell and display topology from a sign-in launch have
 /// settled. Module pages wait for this before measuring or revealing anything.
 pub static STARTUP_READY: AtomicBool = AtomicBool::new(false);
@@ -2292,6 +2352,9 @@ pub fn autostart_set(app: AppHandle, enabled: bool) -> Result<(), String> {
         let status = cmd.status().map_err(|e| format!("autostart: {e}"))?;
         if enabled && !status.success() {
             return Err("Windows rejected the Aura autostart entry".into());
+        }
+        if enabled {
+            ensure_start_menu_shortcut();
         }
         return Ok(());
     }

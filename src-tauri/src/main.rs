@@ -93,6 +93,7 @@ fn main() {
                     }
                 });
             }
+            std::thread::spawn(commands::ensure_start_menu_shortcut);
             create_wallpaper_extras(app)?;
             build_tray(app)?;
             spawn_startup_settle(app.handle().clone(), launched_at_signin);
