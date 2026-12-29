@@ -903,8 +903,8 @@ export function NotchApp() {
                 <button
                   key={key}
                   className={activeTab === key ? "active" : ""}
-                  title={NOTCH_MODULE_LABELS[key]}
-                  aria-label={NOTCH_MODULE_LABELS[key]}
+                  title={t(NOTCH_MODULE_LABELS[key])}
+                  aria-label={t(NOTCH_MODULE_LABELS[key])}
                   onClick={() => setActiveTab((t) => (t === key ? "home" : key))}
                 >
                   <NotchGlyph icon={NOTCH_WIDGET_GLYPH[key]} />
@@ -1233,13 +1233,13 @@ function RunWidget({
               onMouseEnter={() => setSel(i)}
               onClick={() => run(it.target)}
             >
-              {it.name}
+              {t(it.name)}
             </button>
           ))}
         </div>
       )}
       <button className="notch-rescan" onClick={onRescan}>
-        Re-scan Start Menu
+        {t("Re-scan Start Menu")}
       </button>
     </div>
   );

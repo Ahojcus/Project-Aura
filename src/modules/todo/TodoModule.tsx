@@ -130,7 +130,7 @@ export function TodoModule() {
             className={`todo-filter${categoryFilter === c ? " active" : ""}`}
             onClick={() => setCategoryFilter(c)}
           >
-            {c === "all" ? t("All categories") : c}
+            {c === "all" ? t("All categories") : t(c)}
           </button>
         ))}
       </div>
@@ -176,7 +176,7 @@ export function TodoModule() {
         <select value={category} onChange={(e) => setCategory(e.target.value)} title={t("Category")}>
           {categories.length === 0 && <option value="">{t("Uncategorised")}</option>}
           {categories.map((c) => (
-            <option key={c}>{c}</option>
+            <option key={c} value={c}>{t(c)}</option>
           ))}
         </select>
         <select
@@ -255,7 +255,7 @@ function TaskRow({
         <select value={category}         aria-label={t("Category")} onChange={(e) => setCategory(e.target.value)}>
           {categories.length === 0 && <option value="">{t("Uncategorised")}</option>}
           {categories.map((c) => (
-            <option key={c}>{c}</option>
+            <option key={c} value={c}>{t(c)}</option>
           ))}
         </select>
         <select
@@ -294,7 +294,7 @@ function TaskRow({
           </span>
         )}
         <span className={`todo-pill ${task.priority}`}>{t(task.priority)}</span>
-        <span className="todo-pill">{task.category}</span>
+        <span className="todo-pill">{t(task.category)}</span>
       </span>
       <button className="todo-edit"         aria-label={t("Edit task")} onClick={begin}>
         ✎

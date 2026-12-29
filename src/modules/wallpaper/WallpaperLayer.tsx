@@ -286,7 +286,7 @@ export function WallpaperLayer() {
         <iframe
           className="wallpaper-media"
           src={path}
-          title="Web wallpaper"
+          title={t("Web wallpaper")}
           allow="autoplay"
           sandbox="allow-scripts allow-presentation allow-pointer-lock"
           referrerPolicy="no-referrer"
