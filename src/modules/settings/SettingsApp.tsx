@@ -15,7 +15,6 @@ import {
   type WindowConf,
 } from "../../store/settings";
 import { hasTauri, invoke, type MonitorInfo } from "../../lib/bridge";
-import { useTranslateDom } from "../../lib/useTranslateDom";
 import { translate } from "../../lib/i18n";
 
 type SectionKey =
@@ -356,8 +355,8 @@ function winOf(settings: Settings, key: ModuleKey): WindowConf {
 
 export function SettingsApp() {
   const settings = useSettings((s) => s.settings);
-  useTranslateDom(settings.language);
-  useTranslateDom(settings.language);
+  const language = settings.language;
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const update = useSettings((s) => s.update);
   const setSettings = useSettings((s) => s.setSettings);
   const removeWallpaperDisplay = useSettings((s) => s.removeWallpaperDisplay);
@@ -484,13 +483,13 @@ export function SettingsApp() {
   return (
     <div className="settings-app">
       <aside className="settings-sidebar">
-        <div className="settings-brand">Aura</div>
+        <div className="settings-brand">{t("Aura")}</div>
         <div className="settings-search">
           <input
             type="search"
             value={query}
-            placeholder="Search settings…"
-            aria-label="Search settings"
+            placeholder={t("Search settings…")}
+            aria-label={t("Search settings")}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
@@ -504,7 +503,7 @@ export function SettingsApp() {
               {SECTION_META[key].label}
             </button>
           ))}
-          {navItems.length === 0 && <p className="settings-sidebar-note">No sections match.</p>}
+          {navItems.length === 0 && <p className="settings-sidebar-note">{t("No sections match.")}</p>}
         </nav>
         <div className="settings-sidebar-footer">
           {confirmReset ? (
@@ -517,12 +516,12 @@ export function SettingsApp() {
               >
                 Confirm reset
               </button>
-              <button onClick={() => setConfirmReset(false)}>Cancel</button>
+              <button onClick={() => setConfirmReset(false)}>{t("Cancel")}</button>
             </>
           ) : (
-            <button onClick={() => setConfirmReset(true)}>Reset all settings</button>
+            <button onClick={() => setConfirmReset(true)}>{t("Reset all settings")}</button>
           )}
-          <span className="settings-sidebar-note">Changes apply immediately.</span>
+          <span className="settings-sidebar-note">{t("Changes apply immediately.")}</span>
         </div>
       </aside>
 
@@ -533,7 +532,7 @@ export function SettingsApp() {
             <p>{SECTION_META[section].description}</p>
           </div>
           <div className="settings-actions">
-            <button onClick={resetSection}>Reset section</button>
+            <button onClick={resetSection}>{t("Reset section")}</button>
           </div>
         </header>
 
@@ -747,9 +746,11 @@ function BackgroundGroup({
   value: number;
   update: Update;
 }) {
+  const language = useSettings((s) => s.settings.language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   return (
     <SettingsGroup
-      title="Background"
+      title={t("Background")}
       hint="How much of the desktop shows through this module's glass."
     >
       <Slider
@@ -773,22 +774,24 @@ function TextColorGroup({
   value: string;
   update: Update;
 }) {
+  const language = useSettings((s) => s.settings.language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   // "Theme" means unset: the module inherits the theme foreground, which
   // already tracks the light/dark background.
   const fallback = "#e9edf5";
   return (
     <SettingsGroup
-      title="Text colour"
+      title={t("Text colour")}
       hint="Custom main text colour. Off (Theme) adapts to the background."
     >
       <SettingRow label="Custom colour" hint="Empty uses the theme foreground.">
         <input
           type="color"
-          aria-label="Main text colour"
+          aria-label={t("Main text colour")}
           value={value || fallback}
           onChange={(e) => update({ [module]: { textColor: e.target.value } })}
         />
-        <button onClick={() => update({ [module]: { textColor: "" } })}>Theme</button>
+        <button onClick={() => update({ [module]: { textColor: "" } })}>{t("Theme")}</button>
       </SettingRow>
     </SettingsGroup>
   );
@@ -850,6 +853,8 @@ function WindowGroup({
   monitors: MonitorInfo[];
   showCapacity?: boolean;
 }) {
+  const language = useSettings((s) => s.settings.language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const monitorValue = win.monitor ? `${win.monitor.x},${win.monitor.y}` : "primary";
   const extras = win.extraMonitors ?? [];
   const enabled = useSettings((s) => s.settings.modules[moduleKey]);
@@ -893,7 +898,7 @@ function WindowGroup({
   const otherMonitors = monitors.filter((m) => `${m.x},${m.y}` !== mainKey);
   return (
     <SettingsGroup
-      title="Window & placement"
+      title={t("Window & placement")}
       hint="Native window behaviour for this module."
     >
       <SettingRow label="Layer">
@@ -930,7 +935,7 @@ function WindowGroup({
             placeOnMonitor(nextMonitor);
           }}
         >
-          <option value="primary">Primary</option>
+          <option value="primary">{t("Primary")}</option>
           {monitors.map((m) => (
             <option key={`${m.x},${m.y}`} value={`${m.x},${m.y}`}>
               {m.name ?? `${m.width}×${m.height}`} at {m.x},{m.y}
@@ -944,7 +949,7 @@ function WindowGroup({
         hint="Duplicate this module's window on additional monitors."
       >
         {otherMonitors.length === 0 ? (
-          <span className="setting-empty">No other displays connected.</span>
+          <span className="setting-empty">{t("No other displays connected.")}</span>
         ) : (
           <div className="setting-toggle-grid">
             {otherMonitors.map((m) => {
@@ -970,15 +975,15 @@ function WindowGroup({
       <SettingRow label="Manual position" hint="Needs both X and Y; empty means automatic.">
         <input
           type="number"
-          aria-label="Position X"
-          placeholder="auto"
+          aria-label={t("Position X")}
+          placeholder={t("auto")}
           value={win.x ?? ""}
           onChange={(e) => setWin(moduleKey, { x: e.target.value === "" ? null : Number(e.target.value) })}
         />
         <input
           type="number"
-          aria-label="Position Y"
-          placeholder="auto"
+          aria-label={t("Position Y")}
+          placeholder={t("auto")}
           value={win.y ?? ""}
           onChange={(e) => setWin(moduleKey, { y: e.target.value === "" ? null : Number(e.target.value) })}
         />
@@ -987,7 +992,7 @@ function WindowGroup({
         <SettingRow label="Window size" hint="Multiplier of this module's default size.">
           <input
             type="number"
-            aria-label="Width multiplier"
+            aria-label={t("Width multiplier")}
             step="0.1"
             min="0.4"
             max="2"
@@ -1000,7 +1005,7 @@ function WindowGroup({
           />
           <input
             type="number"
-            aria-label="Height multiplier"
+            aria-label={t("Height multiplier")}
             step="0.1"
             min="0.4"
             max="2"
@@ -1042,6 +1047,8 @@ function GeneralSettings({
   update: Update;
   hotkeyError: string;
 }) {
+  const language = useSettings((s) => s.settings.language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const allModules = Object.keys(settings.modules) as ModuleKey[];
   const ordered = [
     ...settings.moduleOrder.filter((k) => allModules.includes(k)),
@@ -1060,7 +1067,7 @@ function GeneralSettings({
   return (
     <>
       <SettingsGroup
-        title="Modules"
+        title={t("Modules")}
         hint="Order is the stacking priority within a layer (first = top). The wallpaper always sits behind the desktop icons."
       >
         <div className="setting-list">
@@ -1071,10 +1078,10 @@ function GeneralSettings({
                 checked={settings.modules[key]}
                 onChange={(v) => update({ modules: { [key]: v } })}
               />
-              <button onClick={() => moveModule(key, -1)} title="Move up" aria-label={translate(settings.language, "Move {label} up", { label: MODULE_LABELS[key] })}>
+              <button onClick={() => moveModule(key, -1)} title={t("Move up")} aria-label={t("Move {label} up", { label: MODULE_LABELS[key] })}>
                 ↑
               </button>
-              <button onClick={() => moveModule(key, 1)} title="Move down" aria-label={translate(settings.language, "Move {label} down", { label: MODULE_LABELS[key] })}>
+              <button onClick={() => moveModule(key, 1)} title={t("Move down")} aria-label={t("Move {label} down", { label: MODULE_LABELS[key] })}>
                 ↓
               </button>
             </div>
@@ -1082,7 +1089,7 @@ function GeneralSettings({
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title="Startup & shortcut" hint="The shortcut opens this settings window from anywhere.">
+      <SettingsGroup title={t("Startup & shortcut")} hint="The shortcut opens this settings window from anywhere.">
         <div className="setting-toggle-grid">
           <Toggle
             label="Launch at sign-in"
@@ -1102,21 +1109,21 @@ function GeneralSettings({
           <input
             type="text"
             value={settings.hotkey.combo}
-            placeholder="ctrl+shift+,"
+            placeholder={t("ctrl+shift+,")}
             onChange={(e) => update({ hotkey: { combo: e.target.value } })}
           />
         </SettingRow>
         {hotkeyError && <p className="setting-empty">Shortcut not applied: {hotkeyError}</p>}
       </SettingsGroup>
 
-      <SettingsGroup title="Appearance" hint="Base theme tokens. Visual customization is intentionally out of scope for now.">
+      <SettingsGroup title={t("Appearance")} hint="Base theme tokens. Visual customization is intentionally out of scope for now.">
         <SettingRow label="Language">
           <select
             value={settings.language}
             onChange={(e) => update({ language: e.target.value as Settings["language"] })}
           >
-            <option value="en">English</option>
-            <option value="cs">Czech (Čeština)</option>
+            <option value="en">{t("English")}</option>
+            <option value="cs">{t("Czech (Čeština)")}</option>
           </select>
         </SettingRow>
         <SettingRow label="Theme">
@@ -1124,8 +1131,8 @@ function GeneralSettings({
             value={settings.theme}
             onChange={(e) => update({ theme: e.target.value as Settings["theme"] })}
           >
-            <option value="dark">dark</option>
-            <option value="light">light</option>
+            <option value="dark">{t("dark")}</option>
+            <option value="light">{t("light")}</option>
           </select>
         </SettingRow>
         <SettingRow label="Accent color">
@@ -1193,6 +1200,8 @@ function WallpaperSettings({
   monitors: MonitorInfo[];
   removeDisplay: (key: string) => void;
 }) {
+  const language = useSettings((s) => s.settings.language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const wp = settings.wallpaper;
   const look = getWallpaperLook(wp.looks, wp.path);
   const [url, setUrl] = useState("");
@@ -1256,13 +1265,13 @@ function WallpaperSettings({
 
   return (
     <>
-      <SettingsGroup title="Source" hint="Images, videos and web pages. Import copies files into the app data folder.">
+      <SettingsGroup title={t("Source")} hint="Images, videos and web pages. Import copies files into the app data folder.">
         <SettingRow label="Type">
           <select value={wp.kind} onChange={(e) => update({ wallpaper: { kind: e.target.value } })}>
-            <option value="none">none</option>
-            <option value="image">image</option>
-            <option value="video">video</option>
-            <option value="web">web page</option>
+            <option value="none">{t("none")}</option>
+            <option value="image">{t("image")}</option>
+            <option value="video">{t("video")}</option>
+            <option value="web">{t("web page")}</option>
           </select>
         </SettingRow>
         <SettingRow label="File or URL">
@@ -1272,13 +1281,13 @@ function WallpaperSettings({
             placeholder="C:\… or https://…"
             onChange={(e) => update({ wallpaper: { path: e.target.value } })}
           />
-          <button onClick={() => void browse()}>Import file…</button>
+          <button onClick={() => void browse()}>{t("Import file…")}</button>
         </SettingRow>
         <SettingRow label="Web page URL" hint="Loads a live page as the wallpaper.">
           <input
             type="text"
             value={url}
-            placeholder="https://example.com"
+            placeholder={t("https://example.com")}
             onChange={(e) => setUrl(e.target.value)}
           />
           <button disabled={!url.trim()} onClick={() => update({ wallpaper: { kind: "web", path: url.trim() } })}>
@@ -1287,23 +1296,23 @@ function WallpaperSettings({
         </SettingRow>
       </SettingsGroup>
 
-      <SettingsGroup title="Library">
+      <SettingsGroup title={t("Library")}>
         <div className="setting-list">
-          {wp.library.length === 0 && <p className="setting-empty">Imported wallpapers appear here.</p>}
+          {wp.library.length === 0 && <p className="setting-empty">{t("Imported wallpapers appear here.")}</p>}
           {wp.library.map((entry) => (
             <div className="setting-list-row" key={entry.path}>
               <WallpaperThumb entry={entry} />
               <span title={entry.path}>
                 {entry.name} ({entry.kind})
               </span>
-              <button onClick={() => applyEntry(entry.path)}>Apply</button>
-              <button onClick={() => void removeEntry(entry.path)}>Delete</button>
+              <button onClick={() => applyEntry(entry.path)}>{t("Apply")}</button>
+              <button onClick={() => void removeEntry(entry.path)}>{t("Delete")}</button>
             </div>
           ))}
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title="Displays" hint="The main wallpaper fills its display; other displays can show a different file.">
+      <SettingsGroup title={t("Displays")} hint="The main wallpaper fills its display; other displays can show a different file.">
         <SettingRow label="Main display">
           <select
             value={mainDisplay}
@@ -1315,7 +1324,7 @@ function WallpaperSettings({
               }
             }}
           >
-            <option value="primary">Primary</option>
+            <option value="primary">{t("Primary")}</option>
             {monitors.map((m) => (
               <option key={`${m.x},${m.y}`} value={`${m.x},${m.y}`}>
                 {m.name ?? `${m.width}×${m.height}`} at {m.x},{m.y}
@@ -1328,7 +1337,7 @@ function WallpaperSettings({
           return (
             <SettingRow key={key} label={m.name ?? `${m.width}×${m.height}`}>
               <select value={wp.displays[key]?.path ?? ""} onChange={(e) => setDisplay(key, e.target.value)}>
-                <option value="">Main wallpaper</option>
+                <option value="">{t("Main wallpaper")}</option>
                 {wp.library.map((entry) => (
                   <option key={entry.path} value={entry.path}>
                     {entry.name}
@@ -1340,7 +1349,7 @@ function WallpaperSettings({
         })}
       </SettingsGroup>
 
-      <SettingsGroup title="Playback">
+      <SettingsGroup title={t("Playback")}>
         <div className="setting-toggle-grid">
           <Toggle label="Loop video" checked={wp.loop} onChange={(v) => update({ wallpaper: { loop: v } })} />
           <Toggle label="Muted" checked={wp.muted} onChange={(v) => update({ wallpaper: { muted: v } })} />
@@ -1352,9 +1361,9 @@ function WallpaperSettings({
         </div>
         <SettingRow label="Fit">
           <select value={wp.fit} onChange={(e) => update({ wallpaper: { fit: e.target.value } })}>
-            <option value="cover">cover</option>
-            <option value="contain">contain</option>
-            <option value="fill">fill</option>
+            <option value="cover">{t("cover")}</option>
+            <option value="contain">{t("contain")}</option>
+            <option value="fill">{t("fill")}</option>
           </select>
         </SettingRow>
         <Slider
@@ -1403,7 +1412,7 @@ function WallpaperSettings({
       </SettingsGroup>
 
       <SettingsGroup
-        title="Adjustments"
+        title={t("Adjustments")}
         hint="Saved for each wallpaper and applied whenever it is active. Speed affects video wallpapers."
       >
         {wp.path ? (
@@ -1445,16 +1454,16 @@ function WallpaperSettings({
             />
           </>
         ) : (
-          <p className="settings-empty">Choose or apply a wallpaper to adjust it.</p>
+          <p className="settings-empty">{t("Choose or apply a wallpaper to adjust it.")}</p>
         )}
       </SettingsGroup>
 
-      <SettingsGroup title="Behaviour" hint="Pausing saves CPU and GPU while you work or game.">
+      <SettingsGroup title={t("Behaviour")} hint="Pausing saves CPU and GPU while you work or game.">
         <SettingRow label="Pause when">
           <select value={wp.pauseWhen} onChange={(e) => update({ wallpaper: { pauseWhen: e.target.value } })}>
-            <option value="off">never</option>
-            <option value="maximized">app maximized</option>
-            <option value="fullscreen">app fullscreen</option>
+            <option value="off">{t("never")}</option>
+            <option value="maximized">{t("app maximized")}</option>
+            <option value="fullscreen">{t("app fullscreen")}</option>
           </select>
         </SettingRow>
         <div className="setting-toggle-grid">
@@ -1484,6 +1493,8 @@ function ClockSettings({
   setWin: SetWin;
   monitors: MonitorInfo[];
 }) {
+  const language = useSettings((s) => s.settings.language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const clock = settings.clock;
   const zones = useMemo(() => {
     const intl = Intl as unknown as { supportedValuesOf?: (key: string) => string[] };
@@ -1494,17 +1505,17 @@ function ClockSettings({
 
   return (
     <>
-      <SettingsGroup title="Format">
+      <SettingsGroup title={t("Format")}>
         <SettingRow label="Layout">
           <select value={clock.layout} onChange={(e) => update({ clock: { layout: e.target.value } })}>
-            <option value="digital">digital</option>
-            <option value="analog">analog</option>
-            <option value="minimal">minimal text</option>
+            <option value="digital">{t("digital")}</option>
+            <option value="analog">{t("analog")}</option>
+            <option value="minimal">{t("minimal text")}</option>
           </select>
         </SettingRow>
         <SettingRow label="Timezone">
           <select value={tz} onChange={(e) => update({ clock: { timezone: e.target.value || null } })}>
-            <option value="">System timezone</option>
+            <option value="">{t("System timezone")}</option>
             {tzOptions.map((z) => (
               <option key={z} value={z}>
                 {z}
@@ -1527,7 +1538,7 @@ function ClockSettings({
           <Toggle label="Show year" checked={clock.showYear} onChange={(v) => update({ clock: { showYear: v } })} />
         </div>
       </SettingsGroup>
-      <SettingsGroup title="Typography" hint="Typeface for the clock's text.">
+      <SettingsGroup title={t("Typography")} hint="Typeface for the clock's text.">
         <FontSelect value={clock.font} onChange={(font) => update({ clock: { font } })} />
       </SettingsGroup>
 
@@ -1553,6 +1564,8 @@ function NotchSettings({
   setWin: SetWin;
   monitors: MonitorInfo[];
 }) {
+  const language = useSettings((s) => s.settings.language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const notch = settings.notch;
   const widgetKeys = [
     ...notch.moduleOrder.filter((k) => DEFAULT_NOTCH_MODULE_ORDER.includes(k)),
@@ -1578,7 +1591,7 @@ function NotchSettings({
   return (
     <>
       <SettingsGroup
-        title="Widgets"
+        title={t("Widgets")}
         hint="Choose what appears as tabs in the expanded notch. Every widget is available now."
       >
         <div className="notch-module-list">
@@ -1593,7 +1606,7 @@ function NotchSettings({
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title="Order & zoom" hint="Order is the tab order. Zoom scales the entire widget card.">
+      <SettingsGroup title={t("Order & zoom")} hint="Order is the tab order. Zoom scales the entire widget card.">
         <div className="setting-list">
           {widgetKeys.map((key) => (
             <div className="setting-list-row" key={key}>
@@ -1611,15 +1624,15 @@ function NotchSettings({
               </label>
               <button
                 onClick={() => moveWidget(key, -1)}
-                title="Move up"
-                aria-label={translate(settings.language, "Move {label} up", { label: NOTCH_MODULE_INFO[key].title })}
+                title={t("Move up")}
+                aria-label={t("Move {label} up", { label: NOTCH_MODULE_INFO[key].title })}
               >
                 ↑
               </button>
               <button
                 onClick={() => moveWidget(key, 1)}
-                title="Move down"
-                aria-label={translate(settings.language, "Move {label} down", { label: NOTCH_MODULE_INFO[key].title })}
+                title={t("Move down")}
+                aria-label={t("Move {label} down", { label: NOTCH_MODULE_INFO[key].title })}
               >
                 ↓
               </button>
@@ -1633,11 +1646,11 @@ function NotchSettings({
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title="Layout & motion">
+      <SettingsGroup title={t("Layout & motion")}>
         <SettingRow label="Shape">
           <select value={notch.layout} onChange={(e) => update({ notch: { layout: e.target.value } })}>
-            <option value="notch">notch (island)</option>
-            <option value="bar">bar (full width)</option>
+            <option value="notch">{t("notch (island)")}</option>
+            <option value="bar">{t("bar (full width)")}</option>
           </select>
         </SettingRow>
         <SettingRow label="Placement">
@@ -1697,7 +1710,7 @@ function NotchSettings({
         />
       </SettingsGroup>
 
-      <SettingsGroup title="Collapsed pill" hint="Choose which chips the minimized strip shows.">
+      <SettingsGroup title={t("Collapsed pill")} hint="Choose which chips the minimized strip shows.">
         <div className="setting-toggle-grid">
           {(
             [
@@ -1720,14 +1733,14 @@ function NotchSettings({
       </SettingsGroup>
 
       <SettingsGroup
-        title="Weather"
+        title={t("Weather")}
         hint="Powered by Open-Meteo. An empty location uses approximate network location; a city name or latitude,longitude also works."
       >
         <SettingRow label="Location" hint="Leave empty to detect automatically.">
           <input
             type="text"
             value={notch.weatherLocation}
-            placeholder="Prague or 50.09,14.42"
+            placeholder={t("Prague or 50.09,14.42")}
             onChange={(e) => update({ notch: { weatherLocation: e.target.value } })}
           />
         </SettingRow>
@@ -1736,13 +1749,13 @@ function NotchSettings({
             value={notch.weatherUnit}
             onChange={(e) => update({ notch: { weatherUnit: e.target.value as "c" | "f" } })}
           >
-            <option value="c">Celsius</option>
-            <option value="f">Fahrenheit</option>
+            <option value="c">{t("Celsius")}</option>
+            <option value="f">{t("Fahrenheit")}</option>
           </select>
         </SettingRow>
       </SettingsGroup>
 
-      <SettingsGroup title="Focus timer" hint="Preset buttons, in minutes. Separate with commas.">
+      <SettingsGroup title={t("Focus timer")} hint="Preset buttons, in minutes. Separate with commas.">
         <SettingRow label="Presets">
           <PresetEditor
             values={notch.timerPresets}
@@ -1751,31 +1764,31 @@ function NotchSettings({
         </SettingRow>
       </SettingsGroup>
 
-      <SettingsGroup title="Quick shortcuts" hint="Open URLs, file paths or shell: targets from the notch.">
+      <SettingsGroup title={t("Quick shortcuts")} hint="Open URLs, file paths or shell: targets from the notch.">
         <div className="setting-list">
-          {notch.shortcuts.length === 0 && <p className="setting-empty">No shortcuts configured.</p>}
+          {notch.shortcuts.length === 0 && <p className="setting-empty">{t("No shortcuts configured.")}</p>}
           {notch.shortcuts.map((s, i) => (
             <div className="setting-list-row" key={i}>
               <input
                 type="text"
                 style={{ width: 40, flex: "0 0 40px" }}
                 value={s.icon}
-                placeholder="icon"
-                aria-label="Shortcut icon"
+                placeholder={t("icon")}
+                aria-label={t("Shortcut icon")}
                 onChange={(e) => setShortcut(i, { icon: e.target.value })}
               />
               <input
                 type="text"
                 value={s.name}
-                placeholder="Name"
-                aria-label="Shortcut name"
+                placeholder={t("Name")}
+                aria-label={t("Shortcut name")}
                 onChange={(e) => setShortcut(i, { name: e.target.value })}
               />
               <input
                 type="text"
                 value={s.target}
-                placeholder="URL, path or shell: command"
-                aria-label="Shortcut target"
+                placeholder={t("URL, path or shell: command")}
+                aria-label={t("Shortcut target")}
                 onChange={(e) => setShortcut(i, { target: e.target.value })}
               />
               <button
@@ -1801,7 +1814,7 @@ function NotchSettings({
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title="Typography" hint="Typeface for the notch's text.">
+      <SettingsGroup title={t("Typography")} hint="Typeface for the notch's text.">
         <FontSelect value={notch.font} onChange={(font) => update({ notch: { font } })} />
       </SettingsGroup>
 
@@ -1827,15 +1840,17 @@ function TodoSettings({
   setWin: SetWin;
   monitors: MonitorInfo[];
 }) {
+  const language = useSettings((s) => s.settings.language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const todo = settings.todo;
   const [draft, setDraft] = useState("");
 
   return (
     <>
-      <SettingsGroup title="Categories" hint="The to-do widget can filter by these categories.">
+      <SettingsGroup title={t("Categories")} hint="The to-do widget can filter by these categories.">
         <div className="setting-list">
           {todo.categories.length === 0 && (
-            <p className="setting-empty">No categories: new tasks are filed as “Uncategorised”.</p>
+            <p className="setting-empty">{t("No categories: new tasks are filed as “Uncategorised”.")}</p>
           )}
           {todo.categories.map((c, i) => (
             <div className="setting-list-row" key={`${c}-${i}`}>
@@ -1851,7 +1866,7 @@ function TodoSettings({
           ))}
         </div>
         <div className="setting-list-row">
-          <input type="text" value={draft} placeholder="New category" onChange={(e) => setDraft(e.target.value)} />
+          <input type="text" value={draft} placeholder={t("New category")} onChange={(e) => setDraft(e.target.value)} />
           <button
             disabled={!draft.trim() || todo.categories.includes(draft.trim())}
             onClick={() => {
@@ -1866,11 +1881,11 @@ function TodoSettings({
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title="Defaults & sorting">
+      <SettingsGroup title={t("Defaults & sorting")}>
         <SettingRow label="Sort order">
           <select value={todo.sort} onChange={(e) => update({ todo: { sort: e.target.value } })}>
-            <option value="smart">priority and due date</option>
-            <option value="created">newest first</option>
+            <option value="smart">{t("priority and due date")}</option>
+            <option value="created">{t("newest first")}</option>
           </select>
         </SettingRow>
         <SettingRow label="Default priority" hint="Applied to each new task after it is added.">
@@ -1878,14 +1893,14 @@ function TodoSettings({
             value={todo.defaultPriority}
             onChange={(e) => update({ todo: { defaultPriority: e.target.value } })}
           >
-            <option value="low">low</option>
-            <option value="medium">medium</option>
-            <option value="high">high</option>
+            <option value="low">{t("low")}</option>
+            <option value="medium">{t("medium")}</option>
+            <option value="high">{t("high")}</option>
           </select>
         </SettingRow>
       </SettingsGroup>
 
-      <SettingsGroup title="Typography" hint="Typeface for the to-do widget's text.">
+      <SettingsGroup title={t("Typography")} hint="Typeface for the to-do widget's text.">
         <FontSelect value={todo.font} onChange={(font) => update({ todo: { font } })} />
       </SettingsGroup>
 
@@ -1954,6 +1969,8 @@ function LyricsSettings({
   setWin: SetWin;
   monitors: MonitorInfo[];
 }) {
+  const language = useSettings((s) => s.settings.language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const ly = settings.lyrics;
   const style = ly.style;
   const setStyle = (patch: Record<string, unknown>) => update({ lyrics: { style: patch } });
@@ -1978,7 +1995,7 @@ function LyricsSettings({
   return (
     <>
       <SettingsGroup
-        title="Lyrics"
+        title={t("Lyrics")}
         hint="Follows the track the system media session reports — Spotify, browsers, any player. Synced lyrics come from LRCLIB. Word emoji appends a fitting emoji to words like love ❤️, heart 💖, fire 🔥 or rain 🌧️."
       >
         <div className="setting-toggle-grid">
@@ -2005,8 +2022,8 @@ function LyricsSettings({
         </div>
         <SettingRow label="Alignment">
           <select value={ly.align} onChange={(e) => update({ lyrics: { align: e.target.value } })}>
-            <option value="left">left</option>
-            <option value="center">center</option>
+            <option value="left">{t("left")}</option>
+            <option value="center">{t("center")}</option>
           </select>
         </SettingRow>
         <SettingRow label="Visible lines" hint="One line is karaoke style; three keeps the context around it.">
@@ -2021,7 +2038,7 @@ function LyricsSettings({
       </SettingsGroup>
 
       <SettingsGroup
-        title="Fullscreen"
+        title={t("Fullscreen")}
         hint="Turns the module into a dark stage covering the display chosen under Window & placement: slow aurora light, a halo that beats with the music and lyrics that glide between lines. Only that one display is filled; pausing the track settles the motion."
       >
         <div className="setting-toggle-grid">
@@ -2033,7 +2050,7 @@ function LyricsSettings({
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title="Text" hint="Display adjustments for the lyric lines.">
+      <SettingsGroup title={t("Text")} hint="Display adjustments for the lyric lines.">
         <Slider
           label="Font size"
           value={ly.fontScale}
@@ -2055,26 +2072,26 @@ function LyricsSettings({
       </SettingsGroup>
 
       <SettingsGroup
-        title="Text style"
+        title={t("Text style")}
         hint="Colours, font, weight, effects and spacing of the lyric lines. The theme options follow the app's colours."
       >
         <SettingRow label="Highlighted line colour" hint="Empty (Theme) uses the theme foreground.">
           <input
             type="color"
-            aria-label="Highlighted line colour"
+            aria-label={t("Highlighted line colour")}
             value={style.activeColor || themeSwatch.active}
             onChange={(e) => setStyle({ activeColor: e.target.value })}
           />
-          <button onClick={() => setStyle({ activeColor: "" })}>Theme</button>
+          <button onClick={() => setStyle({ activeColor: "" })}>{t("Theme")}</button>
         </SettingRow>
         <SettingRow label="Other lines colour" hint="Empty (Theme) uses a faded theme foreground.">
           <input
             type="color"
-            aria-label="Other lines colour"
+            aria-label={t("Other lines colour")}
             value={style.idleColor || themeSwatch.idle}
             onChange={(e) => setStyle({ idleColor: e.target.value })}
           />
-          <button onClick={() => setStyle({ idleColor: "" })}>Theme</button>
+          <button onClick={() => setStyle({ idleColor: "" })}>{t("Theme")}</button>
         </SettingRow>
         <SettingRow label="Font">
           <select
@@ -2105,12 +2122,12 @@ function LyricsSettings({
             value={style.textEffect}
             onChange={(e) => setStyle({ textEffect: e.target.value as typeof style.textEffect })}
           >
-            <option value="none">none</option>
-            <option value="soft">soft shadow</option>
-            <option value="hard">hard shadow</option>
-            <option value="outline">dark outline</option>
-            <option value="neon">neon glow</option>
-            <option value="emboss">embossed</option>
+            <option value="none">{t("none")}</option>
+            <option value="soft">{t("soft shadow")}</option>
+            <option value="hard">{t("hard shadow")}</option>
+            <option value="outline">{t("dark outline")}</option>
+            <option value="neon">{t("neon glow")}</option>
+            <option value="emboss">{t("embossed")}</option>
           </select>
         </SettingRow>
         <Slider
@@ -2173,17 +2190,17 @@ function LyricsSettings({
       </SettingsGroup>
 
       <SettingsGroup
-        title="Background glow"
+        title={t("Background glow")}
         hint="The soft light and top hairline behind the lyrics. Intensity 0 removes it."
       >
         <SettingRow label="Glow colour" hint="Empty (Theme) uses the accent colour.">
           <input
             type="color"
-            aria-label="Background glow colour"
+            aria-label={t("Background glow colour")}
             value={style.glowColor || hexColor(settings.accent, "#6c7bff")}
             onChange={(e) => setStyle({ glowColor: e.target.value })}
           />
-          <button onClick={() => setStyle({ glowColor: "" })}>Theme</button>
+          <button onClick={() => setStyle({ glowColor: "" })}>{t("Theme")}</button>
         </SettingRow>
         <Slider
           label="Glow intensity"
@@ -2217,14 +2234,16 @@ function StatusbarSettings({
   setWin: SetWin;
   monitors: MonitorInfo[];
 }) {
+  const language = useSettings((s) => s.settings.language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const bar = settings.statusbar;
   return (
     <>
-      <SettingsGroup title="Placement">
+      <SettingsGroup title={t("Placement")}>
         <SettingRow label="Edge">
           <select value={bar.placement} onChange={(e) => update({ statusbar: { placement: e.target.value } })}>
-            <option value="top">top</option>
-            <option value="bottom">bottom</option>
+            <option value="top">{t("top")}</option>
+            <option value="bottom">{t("bottom")}</option>
           </select>
         </SettingRow>
         <Slider
@@ -2252,7 +2271,7 @@ function StatusbarSettings({
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title="Chips" hint="The clock follows the global 12/24-hour clock setting.">
+      <SettingsGroup title={t("Chips")} hint="The clock follows the global 12/24-hour clock setting.">
         <div className="setting-toggle-grid">
           {(
             [
@@ -2290,14 +2309,14 @@ function StatusbarSettings({
 
       {bar.chips.weather && (
         <SettingsGroup
-          title="Weather chip"
+          title={t("Weather chip")}
           hint="Powered by Open-Meteo. An empty location uses approximate network location; a city name or latitude,longitude also works."
         >
           <SettingRow label="Location" hint="Leave empty to detect automatically.">
             <input
               type="text"
               value={bar.weatherLocation}
-              placeholder="Prague or 50.09,14.42"
+              placeholder={t("Prague or 50.09,14.42")}
               onChange={(e) => update({ statusbar: { weatherLocation: e.target.value } })}
             />
           </SettingRow>
@@ -2306,14 +2325,14 @@ function StatusbarSettings({
               value={bar.weatherUnit}
               onChange={(e) => update({ statusbar: { weatherUnit: e.target.value as "c" | "f" } })}
             >
-              <option value="c">Celsius</option>
-              <option value="f">Fahrenheit</option>
+              <option value="c">{t("Celsius")}</option>
+              <option value="f">{t("Fahrenheit")}</option>
             </select>
           </SettingRow>
         </SettingsGroup>
       )}
 
-      <SettingsGroup title="Typography" hint="Typeface for the status bar's text.">
+      <SettingsGroup title={t("Typography")} hint="Typeface for the status bar's text.">
         <FontSelect value={bar.font} onChange={(font) => update({ statusbar: { font } })} />
       </SettingsGroup>
 

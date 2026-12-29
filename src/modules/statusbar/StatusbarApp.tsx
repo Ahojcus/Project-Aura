@@ -11,7 +11,6 @@ import {
   type SystemSnapshot,
 } from "../../lib/bridge";
 import { useDisplaysVersion, useFullscreen } from "../../lib/runtime";
-import { useTranslateDom } from "../../lib/useTranslateDom";
 import { translate } from "../../lib/i18n";
 
 interface PowerStatus {
@@ -180,7 +179,7 @@ export function StatusbarApp() {
   const moduleOn = useSettings((s) => s.settings.modules.statusbar);
   const format12h = useSettings((s) => s.settings.clock.format12h);
   const language = useSettings((s) => s.settings.language);
-  useTranslateDom(language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const winConf = bar.win;
   const windowLabel = getWindowLabel();
   const ownMonitor = windowMonitor(windowLabel);
@@ -426,7 +425,7 @@ export function StatusbarApp() {
   const playing = media?.status === "playing";
   const progress = media && media.durationMs > 0 ? (media.positionMs / media.durationMs) * 100 : null;
   const bluetooth = devices[0];
-  const batteryValue = power?.hasBattery ? `${power.percent ?? "?"}%` : "AC";
+  const batteryValue = power?.hasBattery ? `${power.percent ?? "?"}%` : t("AC");
   const btValue = !bluetooth
     ? "0"
     : bluetooth.battery_percent != null
@@ -449,7 +448,7 @@ export function StatusbarApp() {
   const tempTitle =
     tempC == null
       ? undefined
-      : translate(language, `${sys?.cpuTempC != null ? "CPU" : "GPU"} temperature {temp} °C`, {
+      : t(`${sys?.cpuTempC != null ? "CPU" : "GPU"} temperature {temp} °C`, {
           temp: Math.round(tempC),
         });
   const weatherTemp = weather
@@ -487,7 +486,7 @@ export function StatusbarApp() {
       <div className="sb-bar" onPointerDown={clearBarSelection} onPointerUp={clearBarSelection}>
         <span
           className="sb-handle"
-          title={winConf.draggable ? "Drag to move" : undefined}
+          title={winConf.draggable ? t("Drag to move") : undefined}
           onPointerDown={
             winConf.draggable
               ? (e) => {
@@ -505,17 +504,17 @@ export function StatusbarApp() {
 
         <div className="sb-zone">
           {bar.chips.cpu && (
-            <span className="sb-chip" title={`CPU load ${cpu.toFixed(1)}%`}>
-              <span className="sb-label">CPU</span>
+            <span className="sb-chip" title={t("CPU load {value}%", { value: cpu.toFixed(1) })}>
+              <span className="sb-label">{t("CPU")}</span>
               {pct(sys ? cpu : null)}
             </span>
           )}
           {bar.chips.ram && (
             <span
               className="sb-chip"
-              title={`Memory ${sys?.memUsedGb.toFixed(1) ?? "?"} / ${sys?.memTotalGb.toFixed(1) ?? "?"} GB`}
+              title={t("Memory {used} / {total} GB", { used: sys?.memUsedGb.toFixed(1) ?? "?", total: sys?.memTotalGb.toFixed(1) ?? "?" })}
             >
-              <span className="sb-label">RAM</span>
+              <span className="sb-label">{t("RAM")}</span>
               {pct(sys ? memPct : null)}
             </span>
           )}
@@ -524,26 +523,26 @@ export function StatusbarApp() {
               className="sb-chip"
               title={
                 (sys?.diskTotalGb ?? 0) > 0
-                  ? `System disk ${sys?.diskUsedGb.toFixed(1)} / ${sys?.diskTotalGb.toFixed(1)} GB used`
+                  ? t("System disk {used} / {total} GB used", { used: sys?.diskUsedGb?.toFixed(1) ?? "?", total: sys?.diskTotalGb?.toFixed(1) ?? "?" })
                   : undefined
               }
             >
-              <span className="sb-label">DISK</span>
+              <span className="sb-label">{t("DISK")}</span>
               {pct((sys?.diskTotalGb ?? 0) > 0 ? diskPct : null)}
             </span>
           )}
           {bar.chips.temp && (
             <span className="sb-chip" title={tempTitle}>
-              <span className="sb-label">TEMP</span>
+              <span className="sb-label">{t("TEMP")}</span>
               <span className="sb-slot sb-temp">{tempC != null ? `${Math.round(tempC)}°C` : "—"}</span>
             </span>
           )}
           {bar.chips.net && (
             <span
               className="sb-chip"
-              title={`Down ${formatRate(sys?.netDownBps ?? 0)} · Up ${formatRate(sys?.netUpBps ?? 0)}`}
+              title={t("Down {down} · Up {up}", { down: formatRate(sys?.netDownBps ?? 0), up: formatRate(sys?.netUpBps ?? 0) })}
             >
-              <span className="sb-label">NET</span>
+              <span className="sb-label">{t("NET")}</span>
               <span>
                 ↓{" "}
                 <span className="sb-num sb-rate">{netDown[0]}</span>{" "}
@@ -559,11 +558,11 @@ export function StatusbarApp() {
           {bar.chips.volume && volume && (
             <span
               className="sb-chip"
-              title={`Output volume ${Math.round(volume.volume * 100)}%${volume.muted ? " (muted)" : ""}`}
+              title={t("Output volume {value}%", { value: Math.round(volume.volume * 100) }) + (volume.muted ? t(" (muted)") : "")}
             >
-              <span className="sb-label">VOL</span>
+              <span className="sb-label">{t("VOL")}</span>
               <span className="sb-num w6">
-                {volume.muted ? translate(language, "MUTE") : `${Math.round(volume.volume * 100)}%`}
+                {volume.muted ? t("MUTE") : `${Math.round(volume.volume * 100)}%`}
               </span>
             </span>
           )}
@@ -573,12 +572,12 @@ export function StatusbarApp() {
               title={
                 power
                   ? power.hasBattery
-                    ? `Battery ${power.percent ?? "?"}%${power.charging ? " (charging)" : ""}`
-                    : "No battery (AC power)"
+                    ? `${t("Battery {percent}%", { percent: power.percent ?? "?" })}${power.charging ? t(" (charging)") : ""}`
+                    : t("No battery (AC power)")
                   : undefined
               }
             >
-              <span className="sb-label">BAT</span>
+              <span className="sb-label">{t("BAT")}</span>
               {power?.hasBattery && (
                 // The bolt keeps its slot in both states and only changes
                 // opacity, so plugging in the charger never shifts the bar.
@@ -598,7 +597,7 @@ export function StatusbarApp() {
               className="sb-chip"
               title={active?.title ? `${active.title} — ${active.className}` : undefined}
             >
-              <span className="sb-label">WINDOW</span>
+              <span className="sb-label">{t("WINDOW")}</span>
               <span className="sb-track">{active?.title || "—"}</span>
             </span>
           )}
@@ -610,13 +609,13 @@ export function StatusbarApp() {
                   ? devices
                       .map(
                         (d) =>
-                          `${d.name}: ${d.battery_percent != null ? `${d.battery_percent}%` : "battery unknown"}`,
+                          `${d.name}: ${d.battery_percent != null ? `${d.battery_percent}%` : t("battery unknown")}`,
                       )
                       .join(" · ")
                   : undefined
               }
             >
-              <span className="sb-label">BT</span>
+              <span className="sb-label">{t("BT")}</span>
               <span className="sb-num w4">{btValue}</span>
             </span>
           )}
@@ -625,13 +624,13 @@ export function StatusbarApp() {
               className="sb-chip"
               title={
                 downloads.length > 0
-                  ? `${downloads[0].name} — ${formatBytes(downloads[0].bytes)} downloaded${
-                      downloads.length > 1 ? ` · ${downloads.length} active` : ""
+                  ? `${downloads[0].name} — ${formatBytes(downloads[0].bytes)} ${t("downloaded")}${
+                      downloads.length > 1 ? ` · ${t("{count} active", { count: downloads.length })}` : ""
                     }`
                   : undefined
               }
             >
-              <span className="sb-label">DL</span>
+              <span className="sb-label">{t("DL")}</span>
               <span className="sb-num">{downloads.length}</span>
             </span>
           )}
@@ -641,10 +640,10 @@ export function StatusbarApp() {
           {bar.chips.media && media?.title && (
             <button
               className="sb-chip"
-              title={`${media.title} — ${media.artist} (${translate(language, playing ? "Pause" : "Play").toLowerCase()})`}
+              title={`${media.title} — ${media.artist} (${t(playing ? "Pause" : "Play").toLowerCase()})`}
               onClick={() => void invoke("toggle_media_playback")}
             >
-              <span className="sb-label sb-action">{translate(language, playing ? "Pause" : "Play")}</span>
+              <span className="sb-label sb-action">{t(playing ? "Pause" : "Play")}</span>
               <span className="sb-track sb-song">{media.title}</span>
               {/* The column stays even when the player reports no duration yet,
                   so a track change cannot resize the chip. */}
@@ -657,22 +656,22 @@ export function StatusbarApp() {
               title={
                 weather
                   ? `${weather.city} · ${weatherLabel(weather.code, language)}`
-                  : weatherError || "Loading weather…"
+                  : weatherError || t("Loading weather…")
               }
             >
-              <span className="sb-label">WX</span>
+              <span className="sb-label">{t("WX")}</span>
               {weather && weatherTemp != null ? (
                 <span className="sb-slot sb-wx">{weatherSymbol(weather.code)} {weatherTemp}°</span>
               ) : weatherError ? (
-                <span className="sb-slot sb-wx">—</span>
+                <span className="sb-slot sb-wx">{t("—")}</span>
               ) : (
-                <span className="sb-slot sb-wx">…</span>
+                <span className="sb-slot sb-wx">{t("…")}</span>
               )}
             </span>
           )}
           {bar.chips.uptime && (
             <span className="sb-chip" title={sys ? `System uptime ${formatUptime(uptime)}` : undefined}>
-              <span className="sb-label">UPTIME</span>
+              <span className="sb-label">{t("UPTIME")}</span>
               <span className="sb-slot sb-uptime">{sys ? formatUptime(uptime) : "0h 00m"}</span>
             </span>
           )}

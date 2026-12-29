@@ -22,6 +22,8 @@ export const translations: Record<string, string> = {
   "Delete": "Smazat",
   "Downloads": "Stahování",
   "Drop shelf": "Odkládací polička",
+  "Media": "Média",
+  "Re-scan Start Menu": "Znovu prohledat nabídku Start",
   "Edge light": "Okrajové světlo",
   "English": "Angličtina",
   "Fahrenheit": "Fahrenheit",
@@ -204,6 +206,24 @@ export const translations: Record<string, string> = {
   "Nothing playing. Start a song in Spotify or any media player.": "Nic nehraje. Spusťte skladbu ve Spotify nebo jiném přehrávači.",
   "Release to park it": "Pusťte pro uložení",
   "Drop files here": "Sem přetáhněte soubory",
+  "AC": "AC",
+  "Clock, to-do and status bar are hidden. Exit the cloak from this notch.": "Hodiny, úkoly a stavový řádek jsou skryty. Vystupte z pláště z tohoto notchu.",
+  "Hide your desktop overlays for a clean screen while presenting or recording.": "Skryjte překryvy plochy pro čistou obrazovku při prezentaci nebo nahrávání.",
+  "A soft animated glow around the screen edge — useful as a video-call light and a focus cue.": "Měkká animovaná záře kolem okraje obrazovky — užitečná jako světlo pro videohovory a upozornění na soustředění.",
+  "downloaded": "staženo",
+  "{count} active": "{count} aktivní",
+  "CPU load {value}%": "Zatížení CPU {value}%",
+  "Memory {used} / {total} GB": "Paměť {used} / {total} GB",
+  "System disk {used} / {total} GB used": "Systémový disk {used} / {total} GB použito",
+  "Output volume {value}%": "Výstupní hlasitost {value}%",
+  " (muted)": " (ztlumeno)",
+  "Battery {percent}%": "Baterie {percent}%",
+  " (charging)": " (nabíjení)",
+  "No battery (AC power)": "Bez baterie (napájení ze sítě)",
+  "Down {down} · Up {up}": "Dolů {down} · Nahoru {up}",
+  "{name} — {size} downloaded{active}": "{name} — {size} staženo{active}",
+  " · {count} active": " · {count} aktivní",
+  "battery unknown": "baterie neznámá",
   "Move {label} up": "Přesunout {label} nahoru",
   "Move {label} down": "Přesunout {label} dolů",
   "Analog clock {time}": "Analogové hodiny {time}",
@@ -237,6 +257,10 @@ export const translations: Record<string, string> = {
   "done": "hotovo",
 };
 
+export function t(language: Language, value: string, params?: Record<string, string | number>): string {
+  return translate(language, value, params);
+}
+
 export function translate(language: Language, value: string, params?: Record<string, string | number>): string {
   const interpolate = (text: string) => {
     if (!params) return text;
@@ -253,46 +277,3 @@ export function translate(language: Language, value: string, params?: Record<str
   return interpolate(value.replace(trimmed, translated));
 }
 
-const TRANSLATABLE_ATTRS = ["placeholder", "title", "aria-label", "alt"];
-
-function translateNode(node: Node, language: Language) {
-  if (language === "en") return;
-  if (node.nodeType === Node.TEXT_NODE) {
-    const text = node.nodeValue ?? "";
-    const trimmed = text.trim();
-    if (trimmed && translations[trimmed]) {
-      node.nodeValue = text.replace(trimmed, translations[trimmed]);
-    }
-    return;
-  }
-  if (node.nodeType === Node.ELEMENT_NODE) {
-    const el = node as Element;
-    for (const attr of TRANSLATABLE_ATTRS) {
-      const value = el.getAttribute(attr);
-      if (value) {
-        const trimmed = value.trim();
-        if (translations[trimmed]) {
-          el.setAttribute(attr, value.replace(trimmed, translations[trimmed]));
-        }
-      }
-    }
-  }
-}
-
-export function translateDom(language: Language) {
-  if (language === "en" || typeof document === "undefined") return;
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-  const nodes: Node[] = [];
-  let current = walker.nextNode();
-  while (current) {
-    nodes.push(current);
-    current = walker.nextNode();
-  }
-  for (const node of nodes) translateNode(node, language);
-}
-
-export function useTranslateDom(language: Language) {
-  // React import is avoided here to keep this module framework-agnostic.
-  // Callers invoke translateDom in an effect.
-  return { translateDom: () => translateDom(language) };
-}

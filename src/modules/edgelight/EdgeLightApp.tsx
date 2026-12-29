@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { applyCssTokens, useSettings } from "../../store/settings";
-import { useTranslateDom } from "../../lib/useTranslateDom";
+import { translate } from "../../lib/i18n";
 
 /**
  * Full-screen click-through glow. The native window is shown and hidden by the
@@ -9,7 +9,7 @@ import { useTranslateDom } from "../../lib/useTranslateDom";
 export function EdgeLightApp() {
   const settings = useSettings((state) => state.settings);
   const language = useSettings((s) => s.settings.language);
-  useTranslateDom(language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
 
   useEffect(() => {
     applyCssTokens(settings);

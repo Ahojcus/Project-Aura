@@ -3,7 +3,6 @@ import { isOverdue, useTodo, type Priority, type Task } from "../../store/todo";
 import { moduleBackground, moduleFontStyle, useModuleWindow, useSettings } from "../../store/settings";
 import { dragHandle } from "../../lib/drag";
 import { useHitRegion } from "../../lib/hitRegion";
-import { useTranslateDom } from "../../lib/useTranslateDom";
 import { translate } from "../../lib/i18n";
 
 type StatusFilter = "all" | "open" | "done";
@@ -19,7 +18,7 @@ export function TodoModule() {
   const { tasks, add, toggle, remove, clearDone, edit } = useTodo();
   const categories = useSettings((s) => s.settings.todo.categories);
   const language = useSettings((s) => s.settings.language);
-  useTranslateDom(language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const sortMode = useSettings((s) => s.settings.todo.sort);
   const defaultPriority = useSettings((s) => s.settings.todo.defaultPriority);
   const draggable = useSettings((s) => s.settings.todo.win.draggable);
@@ -100,9 +99,9 @@ export function TodoModule() {
         onPointerDown={draggable ? dragHandle : undefined}
         title={draggable ? "Drag to move" : undefined}
       >
-        <strong>To-Do</strong>
+        <strong>{t("To-Do")}</strong>
         <span className="todo-meta">
-          {translate(language, "{open} open · {done} done", { open: openCount, done: doneCount })}
+          {t("{open} open · {done} done", { open: openCount, done: doneCount })}
         </span>
       </div>
 
@@ -119,7 +118,7 @@ export function TodoModule() {
             className={`todo-filter${status === key ? " active" : ""}`}
             onClick={() => setStatus(key)}
           >
-            {translate(language, label)}
+            {t(label)}
           </button>
         ))}
       </div>
@@ -131,7 +130,7 @@ export function TodoModule() {
             className={`todo-filter${categoryFilter === c ? " active" : ""}`}
             onClick={() => setCategoryFilter(c)}
           >
-            {c === "all" ? translate(language, "All categories") : c}
+            {c === "all" ? t("All categories") : c}
           </button>
         ))}
       </div>
@@ -139,7 +138,7 @@ export function TodoModule() {
       <input
         type="search"
         className="todo-search"
-        placeholder="Search tasks…"
+        placeholder={t("Search tasks…")}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
@@ -148,8 +147,8 @@ export function TodoModule() {
         {visible.length === 0 && (
           <div className="todo-empty">
             {query.trim()
-              ? translate(language, "No tasks match “{query}”.", { query: query.trim() })
-              : translate(language, "Nothing here.")}
+              ? t("No tasks match “{query}”.", { query: query.trim() })
+              : t("Nothing here.")}
           </div>
         )}
         {visible.map((t) => (
@@ -167,15 +166,15 @@ export function TodoModule() {
       <div className="todo-add">
         <input
           type="text"
-          placeholder="Add a task…"
+          placeholder={t("Add a task…")}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") submit();
           }}
         />
-        <select value={category} onChange={(e) => setCategory(e.target.value)} title="Category">
-          {categories.length === 0 && <option value="">Uncategorised</option>}
+        <select value={category} onChange={(e) => setCategory(e.target.value)} title={t("Category")}>
+          {categories.length === 0 && <option value="">{t("Uncategorised")}</option>}
           {categories.map((c) => (
             <option key={c}>{c}</option>
           ))}
@@ -183,20 +182,20 @@ export function TodoModule() {
         <select
           value={priority}
           onChange={(e) => setPriority(e.target.value as Priority)}
-          title="Priority"
+          title={t("Priority")}
         >
-          <option value="low">{translate(language, "Low")}</option>
-          <option value="medium">{translate(language, "Med")}</option>
-          <option value="high">{translate(language, "High")}</option>
+          <option value="low">{t("Low")}</option>
+          <option value="medium">{t("Med")}</option>
+          <option value="high">{t("High")}</option>
         </select>
-        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} title="Due date" />
-        <button onClick={submit} aria-label="Add task">
+        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} title={t("Due date")} />
+        <button onClick={submit}         aria-label={t("Add task")}>
           +
         </button>
       </div>
       {doneCount > 0 && (
         <button className="todo-clear" onClick={clearDone}>
-          {translate(language, "Clear {count} done", { count: doneCount })}
+          {t("Clear {count} done", { count: doneCount })}
         </button>
       )}
     </div>
@@ -217,6 +216,7 @@ function TaskRow({
   onSave: (id: string, patch: EditPatch) => void;
 }) {
   const language = useSettings((s) => s.settings.language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(task.text);
   const [category, setCategory] = useState(task.category);
@@ -245,31 +245,31 @@ function TaskRow({
           type="text"
           autoFocus
           value={text}
-          aria-label="Task text"
+          aria-label={t("Task text")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") save();
             else if (e.key === "Escape") setEditing(false);
           }}
         />
-        <select value={category} aria-label="Category" onChange={(e) => setCategory(e.target.value)}>
-          {categories.length === 0 && <option value="">Uncategorised</option>}
+        <select value={category}         aria-label={t("Category")} onChange={(e) => setCategory(e.target.value)}>
+          {categories.length === 0 && <option value="">{t("Uncategorised")}</option>}
           {categories.map((c) => (
             <option key={c}>{c}</option>
           ))}
         </select>
         <select
           value={priority}
-          aria-label="Priority"
+          aria-label={t("Priority")}
           onChange={(e) => setPriority(e.target.value as Priority)}
         >
-          <option value="low">{translate(language, "Low")}</option>
-          <option value="medium">{translate(language, "Med")}</option>
-          <option value="high">{translate(language, "High")}</option>
+          <option value="low">{t("Low")}</option>
+          <option value="medium">{t("Med")}</option>
+          <option value="high">{t("High")}</option>
         </select>
-        <input type="date" value={due} aria-label="Due date" onChange={(e) => setDue(e.target.value)} />
-        <button onClick={save}>Save</button>
-        <button onClick={() => setEditing(false)}>Cancel</button>
+        <input type="date" value={due}         aria-label={t("Due date")} onChange={(e) => setDue(e.target.value)} />
+        <button onClick={save}>{t("Save")}</button>
+        <button onClick={() => setEditing(false)}>{t("Cancel")}</button>
       </div>
     );
   }
@@ -281,25 +281,25 @@ function TaskRow({
         className="todo-check"
         checked={task.done}
         onChange={() => onToggle(task.id)}
-        aria-label={translate(language, task.done ? "Mark undone" : "Mark done")}
+        aria-label={t(task.done ? "Mark undone" : "Mark done")}
       />
-      <span className="todo-text" title="Double-click to edit" onDoubleClick={begin}>
+      <span className="todo-text"       title={t("Double-click to edit")} onDoubleClick={begin}>
         {task.text}
       </span>
       <span className="todo-meta">
         {task.due && (
-          <span className={`todo-pill${isOverdue(task) ? " overdue" : ""}`} title="Due date">
-            {isOverdue(task) ? `${translate(language, "overdue")} ` : ""}
+          <span className={`todo-pill${isOverdue(task) ? " overdue" : ""}`}         title={t("Due date")}>
+            {isOverdue(task) ? `${t("overdue")} ` : ""}
             {task.due}
           </span>
         )}
-        <span className={`todo-pill ${task.priority}`}>{translate(language, task.priority)}</span>
+        <span className={`todo-pill ${task.priority}`}>{t(task.priority)}</span>
         <span className="todo-pill">{task.category}</span>
       </span>
-      <button className="todo-edit" aria-label="Edit task" onClick={begin}>
+      <button className="todo-edit"         aria-label={t("Edit task")} onClick={begin}>
         ✎
       </button>
-      <button className="todo-delete" aria-label="Delete task" onClick={() => onRemove(task.id)}>
+      <button className="todo-delete"         aria-label={t("Delete task")} onClick={() => onRemove(task.id)}>
         ✕
       </button>
     </div>

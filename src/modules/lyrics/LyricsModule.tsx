@@ -8,7 +8,6 @@ import {
 } from "../../store/settings";
 import { dragHandle } from "../../lib/drag";
 import { useHitRegion } from "../../lib/hitRegion";
-import { useTranslateDom } from "../../lib/useTranslateDom";
 import { translate } from "../../lib/i18n";
 import { hasTauri, invoke, type MediaInfo } from "../../lib/bridge";
 import { listen } from "@tauri-apps/api/event";
@@ -566,7 +565,7 @@ function activeIndex(lines: LyricLine[], positionMs: number): number {
 export function LyricsModule() {
   const lyrics = useSettings((s) => s.settings.lyrics);
   const language = useSettings((s) => s.settings.language);
-  useTranslateDom(language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const draggable = useSettings((s) => s.settings.lyrics.win.draggable);
   useModuleWindow("lyrics");
   useHitRegion(".lyrics-root", 18, 8);
@@ -745,7 +744,7 @@ export function LyricsModule() {
   // card there; the windowed module keeps its drag handle.
   const fullscreen = lyrics.fullscreen;
   const drag =
-    draggable && !fullscreen ? { onPointerDown: dragHandle, title: "Drag to move" } : {};
+    draggable && !fullscreen ? { onPointerDown: dragHandle, title: t("Drag to move") } : {};
 
   // Esc leaves the stage so the Settings window can be reached again. Its key
   // events only reach the page while the stage has focus, so the page handles
@@ -848,19 +847,19 @@ export function LyricsModule() {
 
   let body: React.ReactNode;
   if (!track) {
-    body = note(translate(language, "Nothing playing. Start a song in Spotify or any media player."));
+    body = note(t("Nothing playing. Start a song in Spotify or any media player."));
   } else if (loading) {
-    body = note(translate(language, "Looking up lyrics…"), "♪", true);
+    body = note(t("Looking up lyrics…"), "♪", true);
   } else if (lines === null) {
     body = temporary
-      ? note(translate(language, "Lyrics unavailable right now. Retrying…"))
+      ? note(t("Lyrics unavailable right now. Retrying…"))
       : note(
           <>
-            {translate(language, "No lyrics found for")} <strong>{track.title}</strong>.
+            {t("No lyrics found for")} <strong>{track.title}</strong>.
           </>,
         );
   } else if (lines.length === 0) {
-    body = note(translate(language, "Instrumental track."));
+    body = note(t("Instrumental track."));
   } else {
     body = (
       // Each row keeps its slot, so a new line never rerolls the whole sheet:

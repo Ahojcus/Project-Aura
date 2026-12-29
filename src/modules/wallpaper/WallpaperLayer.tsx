@@ -15,7 +15,7 @@ import {
   type MonitorInfo,
 } from "../../lib/bridge";
 import { useDisplaysVersion } from "../../lib/runtime";
-import { useTranslateDom } from "../../lib/useTranslateDom";
+import { translate } from "../../lib/i18n";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -62,7 +62,7 @@ export function WallpaperLayer() {
   const wallpaper = useSettings((s) => s.settings.wallpaper);
   const moduleOn = useSettings((s) => s.settings.modules.wallpaper);
   const language = useSettings((s) => s.settings.language);
-  useTranslateDom(language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const displayVersion = useDisplaysVersion();
   const videoRef = useRef<HTMLVideoElement | null>(null);
 

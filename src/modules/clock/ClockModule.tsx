@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { moduleBackground, moduleFontStyle, useModuleWindow, useSettings } from "../../store/settings";
-import { useTranslateDom } from "../../lib/useTranslateDom";
 import { translate } from "../../lib/i18n";
 import { dragHandle } from "../../lib/drag";
 import { useHitRegion } from "../../lib/hitRegion";
@@ -43,7 +42,7 @@ function getParts(date: Date, timezone: string | null, format12h: boolean, local
 export function ClockModule() {
   const clock = useSettings((s) => s.settings.clock);
   const language = useSettings((s) => s.settings.language);
-  useTranslateDom(language);
+  const t = (value: string, params?: Record<string, string | number>) => translate(language, value, params);
   const draggable = useSettings((s) => s.settings.clock.win.draggable);
   useModuleWindow("clock");
   useHitRegion(".clock-root", 20, 8);
@@ -55,17 +54,17 @@ export function ClockModule() {
   }, []);
 
   const locale = language === "cs" ? "cs-CZ" : "en-US";
-  const t = getParts(now, clock.timezone, clock.format12h, locale);
-  const hour = clock.format12h ? t.hour : String(Number(t.hour) % 24).padStart(2, "0");
-  const time = `${hour}:${t.minute}${clock.showSeconds ? ":" + t.second : ""}`;
-  const dateText = `${t.weekday}, ${t.month} ${t.day}${clock.showYear ? `, ${t.year}` : ""}`;
-  const drag = draggable ? { onPointerDown: dragHandle, title: "Drag to move" } : {};
+  const tp = getParts(now, clock.timezone, clock.format12h, locale);
+  const hour = clock.format12h ? tp.hour : String(Number(tp.hour) % 24).padStart(2, "0");
+  const time = `${hour}:${tp.minute}${clock.showSeconds ? ":" + tp.second : ""}`;
+  const dateText = `${tp.weekday}, ${tp.month} ${tp.day}${clock.showYear ? `, ${tp.year}` : ""}`;
+  const drag = draggable ? { onPointerDown: dragHandle, title: t("Drag to move") } : {};
   const bgStyle = { ...moduleBackground(clock.bgTransparency), ...moduleFontStyle(clock.font), color: clock.textColor || undefined };
 
   if (clock.layout === "analog") {
-    const h = (Number(t.hour) % 12) + Number(t.minute) / 60;
-    const m = Number(t.minute) + Number(t.second) / 60;
-    const s = Number(t.second);
+    const h = (Number(tp.hour) % 12) + Number(tp.minute) / 60;
+    const m = Number(tp.minute) + Number(tp.second) / 60;
+    const s = Number(tp.second);
     const hand = (angle: number, length: number, width: number) => {
       const rad = ((angle - 90) * Math.PI) / 180;
       return (
@@ -82,7 +81,7 @@ export function ClockModule() {
     };
     return (
       <div className="clock-root" style={bgStyle} {...drag}>
-        <svg width="160" height="160" viewBox="0 0 160 160" role="img" aria-label={translate(language, "Analog clock {time}", { time })}>
+        <svg width="160" height="160" viewBox="0 0 160 160" role="img" aria-label={t("Analog clock {time}", { time })}>
           <circle cx="80" cy="80" r="74" fill="none" stroke="currentColor" strokeWidth="1" />
           {Array.from({ length: 12 }).map((_, i) => {
             const rad = ((i * 30 - 90) * Math.PI) / 180;
@@ -111,7 +110,7 @@ export function ClockModule() {
       <div className="clock-root" style={bgStyle} {...drag}>
         <div className="clock-minimal">
           {time}
-          {clock.format12h && <span className="clock-ampm">{t.ampm}</span>}
+          {clock.format12h && <span className="clock-ampm">{tp.ampm}</span>}
         </div>
         {clock.showDate && <div className="clock-date">{dateText}</div>}
       </div>
@@ -122,7 +121,7 @@ export function ClockModule() {
     <div className="clock-root" style={bgStyle} {...drag}>
       <div className="clock-digital">
         {time}
-        {clock.format12h && <span className="clock-ampm">{t.ampm}</span>}
+        {clock.format12h && <span className="clock-ampm">{tp.ampm}</span>}
       </div>
       {clock.showDate && <div className="clock-date">{dateText}</div>}
     </div>
