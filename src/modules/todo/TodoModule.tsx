@@ -3,6 +3,7 @@ import { isOverdue, useTodo, type Priority, type Task } from "../../store/todo";
 import { moduleBackground, moduleFontStyle, useModuleWindow, useSettings } from "../../store/settings";
 import { dragHandle } from "../../lib/drag";
 import { useHitRegion } from "../../lib/hitRegion";
+import { useTranslateDom } from "../../lib/useTranslateDom";
 
 type StatusFilter = "all" | "open" | "done";
 
@@ -16,6 +17,8 @@ interface EditPatch {
 export function TodoModule() {
   const { tasks, add, toggle, remove, clearDone, edit } = useTodo();
   const categories = useSettings((s) => s.settings.todo.categories);
+  const language = useSettings((s) => s.settings.language);
+  useTranslateDom(language);
   const sortMode = useSettings((s) => s.settings.todo.sort);
   const defaultPriority = useSettings((s) => s.settings.todo.defaultPriority);
   const draggable = useSettings((s) => s.settings.todo.win.draggable);

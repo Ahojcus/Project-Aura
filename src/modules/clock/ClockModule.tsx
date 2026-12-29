@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { moduleBackground, moduleFontStyle, useModuleWindow, useSettings } from "../../store/settings";
+import { useTranslateDom } from "../../lib/useTranslateDom";
 import { dragHandle } from "../../lib/drag";
 import { useHitRegion } from "../../lib/hitRegion";
 
@@ -41,6 +42,7 @@ function getParts(date: Date, timezone: string | null, format12h: boolean, local
 export function ClockModule() {
   const clock = useSettings((s) => s.settings.clock);
   const language = useSettings((s) => s.settings.language);
+  useTranslateDom(language);
   const draggable = useSettings((s) => s.settings.clock.win.draggable);
   useModuleWindow("clock");
   useHitRegion(".clock-root", 20, 8);

@@ -15,6 +15,7 @@ import {
   type WindowConf,
 } from "../../store/settings";
 import { hasTauri, invoke, type MonitorInfo } from "../../lib/bridge";
+import { useTranslateDom } from "../../lib/useTranslateDom";
 
 type SectionKey =
   | "general"
@@ -354,6 +355,8 @@ function winOf(settings: Settings, key: ModuleKey): WindowConf {
 
 export function SettingsApp() {
   const settings = useSettings((s) => s.settings);
+  useTranslateDom(settings.language);
+  useTranslateDom(settings.language);
   const update = useSettings((s) => s.update);
   const setSettings = useSettings((s) => s.setSettings);
   const removeWallpaperDisplay = useSettings((s) => s.removeWallpaperDisplay);

@@ -217,26 +217,12 @@ fn force_settings_foreground(_window: &tauri::WebviewWindow) {}
 pub fn settings_release_foreground(app: &AppHandle) {
     #[cfg(windows)]
     {
-        if SETTINGS_ABOVE_STAGE.load(Ordering::Relaxed) {
+        // Keep the band while a fullscreen app still owns the foreground.
+        if crate::monit::foreground_is_fullscreen() || SETTINGS_ABOVE_STAGE.load(Ordering::Relaxed) {
             return;
         }
         let Some(w) = app.get_webview_window("settings") else { return };
-        let Some(hwnd) = hwnd_of(&w) else { return };
-        use windows::Win32::UI::WindowsAndMessaging::{
-            SetWindowPos, HWND_NOTOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
-            SWP_NOSIZE,
-        };
-        let _ = unsafe {
-            SetWindowPos(
-                hwnd,
-                HWND_NOTOPMOST,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
-            )
-        };
+        clear_topmost(&w);
     }
     #[cfg(not(windows))]
     let _ = app;

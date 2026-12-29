@@ -8,6 +8,7 @@ import {
 } from "../../store/settings";
 import { dragHandle } from "../../lib/drag";
 import { useHitRegion } from "../../lib/hitRegion";
+import { useTranslateDom } from "../../lib/useTranslateDom";
 import { hasTauri, invoke, type MediaInfo } from "../../lib/bridge";
 import { listen } from "@tauri-apps/api/event";
 
@@ -563,6 +564,8 @@ function activeIndex(lines: LyricLine[], positionMs: number): number {
 
 export function LyricsModule() {
   const lyrics = useSettings((s) => s.settings.lyrics);
+  const language = useSettings((s) => s.settings.language);
+  useTranslateDom(language);
   const draggable = useSettings((s) => s.settings.lyrics.win.draggable);
   useModuleWindow("lyrics");
   useHitRegion(".lyrics-root", 18, 8);

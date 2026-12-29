@@ -129,14 +129,9 @@ fn main() {
                         return;
                     }
                     WindowEvent::Focused(false) => {
-                        // Raised over a fullscreen app by the settings hotkey, the
-                        // panel keeps its topmost band while that app still owns
-                        // the foreground: the app pulls the foreground back and
-                        // would bury the panel. Going to a normal window drops
-                        // the band so the panel behaves like any other window.
-                        if !crate::monit::foreground_is_fullscreen() {
-                            commands::settings_release_foreground(window.app_handle());
-                        }
+                        // Keep the topmost band over a fullscreen app; drop it
+                        // for a normal window.
+                        commands::settings_release_foreground(window.app_handle());
                         return;
                     }
                     _ => {}

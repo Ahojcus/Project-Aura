@@ -11,6 +11,7 @@ import {
   type SystemSnapshot,
 } from "../../lib/bridge";
 import { useDisplaysVersion, useFullscreen } from "../../lib/runtime";
+import { useTranslateDom } from "../../lib/useTranslateDom";
 
 interface PowerStatus {
   percent: number | null;
@@ -178,6 +179,7 @@ export function StatusbarApp() {
   const moduleOn = useSettings((s) => s.settings.modules.statusbar);
   const format12h = useSettings((s) => s.settings.clock.format12h);
   const language = useSettings((s) => s.settings.language);
+  useTranslateDom(language);
   const winConf = bar.win;
   const windowLabel = getWindowLabel();
   const ownMonitor = windowMonitor(windowLabel);

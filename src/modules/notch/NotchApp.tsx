@@ -31,6 +31,7 @@ import {
 import { dragHandle } from "../../lib/drag";
 import { NOTCH_WIDGET_GLYPH, NotchGlyph } from "../../lib/notchGlyphs";
 import { useDisplaysVersion, useFullscreen } from "../../lib/runtime";
+import { useTranslateDom } from "../../lib/useTranslateDom";
 
 interface TimerState {
   running: boolean;
@@ -255,6 +256,7 @@ export function NotchApp() {
   const modules = useSettings((s) => s.settings.modules);
   const clockFmt12h = useSettings((s) => s.settings.clock.format12h);
   const language = useSettings((s) => s.settings.language);
+  useTranslateDom(language);
   const update = useSettings((s) => s.update);
   useModuleWindow("notch");
   const winConf = notch.win;

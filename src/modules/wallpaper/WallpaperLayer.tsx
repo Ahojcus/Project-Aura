@@ -15,6 +15,7 @@ import {
   type MonitorInfo,
 } from "../../lib/bridge";
 import { useDisplaysVersion } from "../../lib/runtime";
+import { useTranslateDom } from "../../lib/useTranslateDom";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -60,6 +61,8 @@ function WallpaperGammaFilter({ gamma }: { gamma: number }) {
 export function WallpaperLayer() {
   const wallpaper = useSettings((s) => s.settings.wallpaper);
   const moduleOn = useSettings((s) => s.settings.modules.wallpaper);
+  const language = useSettings((s) => s.settings.language);
+  useTranslateDom(language);
   const displayVersion = useDisplaysVersion();
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
