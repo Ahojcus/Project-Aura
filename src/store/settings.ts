@@ -167,6 +167,7 @@ export function getWallpaperLook(
 
 export interface Settings {
   theme: "dark" | "light";
+  language: "en" | "cs";
   accent: string;
   launchOnStartup: boolean;
   modules: Record<ModuleKey, boolean>;
@@ -360,6 +361,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "dark",
+  language: "en",
   accent: "#6c7bff",
   launchOnStartup: false,
   hotkey: { enabled: true, combo: "" },

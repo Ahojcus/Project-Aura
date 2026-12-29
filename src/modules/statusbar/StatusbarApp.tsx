@@ -69,7 +69,7 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function fetchWeather(location: string, signal: AbortSignal): Promise<WeatherNow> {
+async function fetchWeather(location: string, language: "en" | "cs", signal: AbortSignal): Promise<WeatherNow> {
   const typed = location.trim();
   let place: { lat: number; lon: number; city: string };
   const coords = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(typed);
@@ -79,7 +79,7 @@ async function fetchWeather(location: string, signal: AbortSignal): Promise<Weat
     const geo = await fetchJson<{
       results?: { name: string; latitude: number; longitude: number }[];
     }>(
-      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(typed)}&count=1&language=en&format=json`,
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(typed)}&count=1&language=${language === "cs" ? "cs" : "en"}&format=json`,
       signal,
     );
     const hit = geo.results?.[0];
@@ -148,7 +148,19 @@ function weatherSymbol(code: number): string {
   return "☁";
 }
 
-function weatherLabel(code: number): string {
+function weatherLabel(code: number, language: "en" | "cs" = "en"): string {
+  if (language === "cs") {
+    if (code === 0) return "Jasno";
+    if (code <= 3) return "Polojasno";
+    if (code === 45 || code === 48) return "Mlha";
+    if (code >= 51 && code <= 57) return "Mrholení";
+    if (code >= 61 && code <= 67) return "Déšť";
+    if (code >= 71 && code <= 77) return "Sníh";
+    if (code >= 80 && code <= 82) return "Přeháňky";
+    if (code === 85 || code === 86) return "Sněhové přeháňky";
+    if (code >= 95) return "Bouřka";
+    return "Oblačno";
+  }
   if (code === 0) return "Clear";
   if (code <= 3) return "Partly cloudy";
   if (code === 45 || code === 48) return "Fog";
@@ -165,6 +177,7 @@ export function StatusbarApp() {
   const bar = useSettings((s) => s.settings.statusbar);
   const moduleOn = useSettings((s) => s.settings.modules.statusbar);
   const format12h = useSettings((s) => s.settings.clock.format12h);
+  const language = useSettings((s) => s.settings.language);
   const winConf = bar.win;
   const windowLabel = getWindowLabel();
   const ownMonitor = windowMonitor(windowLabel);
@@ -306,7 +319,7 @@ export function StatusbarApp() {
     let cancelled = false;
     const load = async () => {
       try {
-        const next = await fetchWeather(bar.weatherLocation, controller.signal);
+        const next = await fetchWeather(bar.weatherLocation, language, controller.signal);
         if (!cancelled) {
           setWeather(next);
           setWeatherError("");
@@ -324,7 +337,7 @@ export function StatusbarApp() {
       controller.abort();
       window.clearInterval(id);
     };
-  }, [bar.chips.weather, bar.weatherLocation]);
+  }, [bar.chips.weather, bar.weatherLocation, language]);
 
   // Geometry: edge placement, thickness and side inset. A configured manual
   // position is re-applied after the bar lays itself out. The display version
@@ -397,7 +410,10 @@ export function StatusbarApp() {
   const ss = String(now.getSeconds()).padStart(2, "0");
   const ampm = format12h ? (h < 12 ? "AM" : "PM") : "";
   const time = `${hh}:${mm}${bar.showSeconds ? ":" + ss : ""}${ampm ? " " + ampm : ""}`;
-  const date = `${WEEKDAYS[now.getDay()]} ${MONTHS[now.getMonth()]} ${now.getDate()}`;
+  const date =
+    language === "cs"
+      ? now.toLocaleDateString("cs-CZ", { weekday: "short", month: "short", day: "numeric" })
+      : `${WEEKDAYS[now.getDay()]} ${MONTHS[now.getMonth()]} ${now.getDate()}`;
 
   const cpu = sys?.cpuPercent ?? 0;
   const memPct = sys && sys.memTotalGb > 0 ? Math.min(100, (sys.memUsedGb / sys.memTotalGb) * 100) : 0;
@@ -635,7 +651,7 @@ export function StatusbarApp() {
               className="sb-chip"
               title={
                 weather
-                  ? `${weather.city} · ${weatherLabel(weather.code)}`
+                  ? `${weather.city} · ${weatherLabel(weather.code, language)}`
                   : weatherError || "Loading weather…"
               }
             >

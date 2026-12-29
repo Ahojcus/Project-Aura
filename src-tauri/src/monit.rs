@@ -274,6 +274,21 @@ fn front_app_wants_pause(mode: u8) -> bool {
     mode == 1 && unsafe { IsZoomed(fg).as_bool() }
 }
 
+/// True when the window in front paints a whole monitor (a fullscreen game or
+/// video). The Settings panel keeps its topmost band while such an app holds
+/// the foreground, because the app pulls the foreground back and would bury
+/// the panel again; see `settings_release_foreground` in commands.rs.
+pub fn foreground_is_fullscreen() -> bool {
+    #[cfg(windows)]
+    {
+        foreground_fullscreen_target().is_some()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 /// Foreground-window check that also compiles on non-Windows targets.
 fn foreground_covers_screen(mode: u8) -> bool {
     #[cfg(windows)]

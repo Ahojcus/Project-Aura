@@ -120,11 +120,26 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if window.label() == "settings" {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    // Hide to tray instead of quitting; Quit lives in the tray menu.
-                    api.prevent_close();
-                    let _ = window.hide();
-                    return;
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        // Hide to tray instead of quitting; Quit lives in the tray menu.
+                        api.prevent_close();
+                        let _ = window.hide();
+                        commands::settings_release_foreground(window.app_handle());
+                        return;
+                    }
+                    WindowEvent::Focused(false) => {
+                        // Raised over a fullscreen app by the settings hotkey, the
+                        // panel keeps its topmost band while that app still owns
+                        // the foreground: the app pulls the foreground back and
+                        // would bury the panel. Going to a normal window drops
+                        // the band so the panel behaves like any other window.
+                        if !crate::monit::foreground_is_fullscreen() {
+                            commands::settings_release_foreground(window.app_handle());
+                        }
+                        return;
+                    }
+                    _ => {}
                 }
             }
             if let WindowEvent::Focused(true) = event {

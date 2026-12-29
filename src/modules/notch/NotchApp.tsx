@@ -126,7 +126,19 @@ const DEFAULT_TAB_ORDER: NotchWidgetKey[] = [
 ];
 
 /** Short labels keep the opened notch's tab row calm and single-line. */
-function weatherLabel(code: number): string {
+function weatherLabel(code: number, language: "en" | "cs" = "en"): string {
+  if (language === "cs") {
+    if (code === 0) return "Jasno";
+    if (code <= 3) return "Polojasno";
+    if (code === 45 || code === 48) return "Mlha";
+    if (code >= 51 && code <= 57) return "Mrholení";
+    if (code >= 61 && code <= 67) return "Déšť";
+    if (code >= 71 && code <= 77) return "Sníh";
+    if (code >= 80 && code <= 82) return "Přeháňky";
+    if (code === 85 || code === 86) return "Sněhové přeháňky";
+    if (code >= 95) return "Bouřka";
+    return "Počasí";
+  }
   if (code === 0) return "Clear";
   if (code <= 3) return "Partly cloudy";
   if (code === 45 || code === 48) return "Fog";
@@ -170,7 +182,7 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function resolveWeatherPlace(location: string, signal: AbortSignal): Promise<{ lat: number; lon: number; city: string }> {
+async function resolveWeatherPlace(location: string, language: "en" | "cs", signal: AbortSignal): Promise<{ lat: number; lon: number; city: string }> {
   const typed = location.trim();
   const coords = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(typed);
   if (coords) {
@@ -180,7 +192,7 @@ async function resolveWeatherPlace(location: string, signal: AbortSignal): Promi
     const geo = await fetchJson<{
       results?: { name: string; latitude: number; longitude: number; country_code?: string }[];
     }>(
-      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(typed)}&count=1&language=en&format=json`,
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(typed)}&count=1&language=${language === "cs" ? "cs" : "en"}&format=json`,
       signal,
     );
     const hit = geo.results?.[0];
@@ -242,6 +254,7 @@ export function NotchApp() {
   const notch = useSettings((s) => s.settings.notch);
   const modules = useSettings((s) => s.settings.modules);
   const clockFmt12h = useSettings((s) => s.settings.clock.format12h);
+  const language = useSettings((s) => s.settings.language);
   const update = useSettings((s) => s.update);
   useModuleWindow("notch");
   const winConf = notch.win;
@@ -382,7 +395,7 @@ export function NotchApp() {
       setWeatherLoading(true);
       setWeatherError("");
       try {
-        const place = await resolveWeatherPlace(weatherLocation, controller.signal);
+        const place = await resolveWeatherPlace(weatherLocation, language, controller.signal);
         const url =
           `https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}` +
           "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m" +
@@ -441,7 +454,7 @@ export function NotchApp() {
       controller.abort();
       window.clearInterval(id);
     };
-  }, [weatherNeeded, weatherLocation, weatherBump]);
+  }, [weatherNeeded, weatherLocation, language, weatherBump]);
 
   // ---------------------------------------------------------- shelf + overlays
   const addShelfPaths = (paths: string[]) => {
@@ -1016,6 +1029,7 @@ export function NotchApp() {
           <WeatherWidget
             weather={weather}
             unit={notch.weatherUnit}
+            language={language}
             loading={weatherLoading}
             error={weatherError}
             onRefresh={() => setWeatherBump((n) => n + 1)}
@@ -1026,6 +1040,7 @@ export function NotchApp() {
           <ForecastWidget
             weather={weather}
             unit={notch.weatherUnit}
+            language={language}
             loading={weatherLoading}
             error={weatherError}
             onRefresh={() => setWeatherBump((n) => n + 1)}
@@ -1517,12 +1532,14 @@ function displayTemp(celsius: number, unit: "c" | "f"): string {
 function WeatherWidget({
   weather,
   unit,
+  language,
   loading,
   error,
   onRefresh,
 }: {
   weather: WeatherSnapshot | null;
   unit: "c" | "f";
+  language: "en" | "cs";
   loading: boolean;
   error: string;
   onRefresh: () => void;
@@ -1546,7 +1563,7 @@ function WeatherWidget({
             </span>
             <div className="notch-weather-temp">
               <strong>{displayTemp(weather.tempC, unit)}</strong>
-              <span>{weatherLabel(weather.code)}</span>
+              <span>{weatherLabel(weather.code, language)}</span>
             </div>
             <div className="notch-weather-place">
               <strong>{weather.city}</strong>
@@ -1572,12 +1589,14 @@ function WeatherWidget({
 function ForecastWidget({
   weather,
   unit,
+  language,
   loading,
   error,
   onRefresh,
 }: {
   weather: WeatherSnapshot | null;
   unit: "c" | "f";
+  language: "en" | "cs";
   loading: boolean;
   error: string;
   onRefresh: () => void;
@@ -1600,7 +1619,7 @@ function ForecastWidget({
           <div className="notch-forecast-hours">
             {hours.map((hour) => (
               <div className="notch-forecast-hour" key={hour.time}>
-                <span>{new Date(hour.time).toLocaleTimeString([], { hour: "numeric" })}</span>
+                <span>{new Date(hour.time).toLocaleTimeString(language === "cs" ? "cs-CZ" : "en-US", { hour: "numeric" })}</span>
                 <span aria-hidden="true">{weatherSymbol(hour.code)}</span>
                 <strong>{displayTemp(hour.tempC, unit)}</strong>
               </div>
@@ -1611,8 +1630,13 @@ function ForecastWidget({
               <div className="notch-forecast-day" key={day.date}>
                 <span>
                   {index === 0
-                    ? "Today"
-                    : new Date(`${day.date}T12:00:00`).toLocaleDateString([], { weekday: "short" })}
+                    ? language === "cs"
+                      ? "Dnes"
+                      : "Today"
+                    : new Date(`${day.date}T12:00:00`).toLocaleDateString(
+                        language === "cs" ? "cs-CZ" : "en-US",
+                        { weekday: "short" },
+                      )}
                 </span>
                 <span aria-hidden="true">{weatherSymbol(day.code)}</span>
                 <strong>

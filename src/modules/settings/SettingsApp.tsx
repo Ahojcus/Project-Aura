@@ -461,6 +461,7 @@ export function SettingsApp() {
     const next = structuredClone(settings);
     if (section === "general") {
       next.theme = DEFAULT_SETTINGS.theme;
+      next.language = DEFAULT_SETTINGS.language;
       next.accent = DEFAULT_SETTINGS.accent;
       next.launchOnStartup = DEFAULT_SETTINGS.launchOnStartup;
       next.modules = structuredClone(DEFAULT_SETTINGS.modules);
@@ -1105,6 +1106,15 @@ function GeneralSettings({
       </SettingsGroup>
 
       <SettingsGroup title="Appearance" hint="Base theme tokens. Visual customization is intentionally out of scope for now.">
+        <SettingRow label="Language">
+          <select
+            value={settings.language}
+            onChange={(e) => update({ language: e.target.value as Settings["language"] })}
+          >
+            <option value="en">English</option>
+            <option value="cs">Czech (Čeština)</option>
+          </select>
+        </SettingRow>
         <SettingRow label="Theme">
           <select
             value={settings.theme}

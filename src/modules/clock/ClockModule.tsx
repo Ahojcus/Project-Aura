@@ -4,9 +4,9 @@ import { dragHandle } from "../../lib/drag";
 import { useHitRegion } from "../../lib/hitRegion";
 
 /** Formats a Date in the selected timezone / 12h / 24h preferences. */
-function getParts(date: Date, timezone: string | null, format12h: boolean) {
+function getParts(date: Date, timezone: string | null, format12h: boolean, locale: string) {
   const read = (tz: string | null) =>
-    new Intl.DateTimeFormat("en-US", {
+    new Intl.DateTimeFormat(locale, {
       hour: "2-digit",
       minute: "2-digit",
       hour12: format12h,
@@ -40,6 +40,7 @@ function getParts(date: Date, timezone: string | null, format12h: boolean) {
 
 export function ClockModule() {
   const clock = useSettings((s) => s.settings.clock);
+  const language = useSettings((s) => s.settings.language);
   const draggable = useSettings((s) => s.settings.clock.win.draggable);
   useModuleWindow("clock");
   useHitRegion(".clock-root", 20, 8);
@@ -50,7 +51,8 @@ export function ClockModule() {
     return () => window.clearInterval(id);
   }, []);
 
-  const t = getParts(now, clock.timezone, clock.format12h);
+  const locale = language === "cs" ? "cs-CZ" : "en-US";
+  const t = getParts(now, clock.timezone, clock.format12h, locale);
   const hour = clock.format12h ? t.hour : String(Number(t.hour) % 24).padStart(2, "0");
   const time = `${hour}:${t.minute}${clock.showSeconds ? ":" + t.second : ""}`;
   const dateText = `${t.weekday}, ${t.month} ${t.day}${clock.showYear ? `, ${t.year}` : ""}`;

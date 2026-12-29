@@ -1007,7 +1007,10 @@ select {
 .sb-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  /* The handle and the left chips stay on the left edge; only the last zone
+     is pushed to the right edge. `space-between` used to float the left zone
+     in the middle of the bar. */
+  justify-content: flex-start;
   gap: 14px;
   width: 100%;
   height: var(--sb-thick, 40px);
@@ -1038,9 +1041,17 @@ select {
   min-width: 0;
 }
 
+/* The right-hand zone ends on the bar's right padding edge. */
+.sb-bar > .sb-zone:last-child {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
 .sb-chip {
   display: flex;
-  align-items: baseline;
+  /* Center the small caps label on the value line, so the label does not sit
+     low against a dash or a number of another height. */
+  align-items: center;
   gap: 5px;
   padding: 3px 8px;
   border: 1px solid transparent;
@@ -1184,6 +1195,7 @@ select {
 }
 
 .sb-handle {
+  flex: none;
   padding: 0 3px;
   cursor: grab;
   color: var(--muted);
@@ -3053,20 +3065,22 @@ body[data-module="edgelight"] {
 }
 
 .notch-clock {
-  margin-left: 3px;
   color: var(--fg);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-/* Three bars, the way the island shows playback while it rests. */
+/* Three bars, the way the island shows playback while it rests. The bar's
+   10px gap would put the equaliser far from the metrics it belongs with, so
+   it sits closer to them and keeps the 12px right edge padding. */
 .notch-eq {
   display: flex;
   align-items: flex-end;
   flex: 0 0 auto;
   gap: 2.5px;
   height: 14px;
+  margin-left: -6px;
   padding-right: 2px;
 }
 
@@ -3098,10 +3112,12 @@ body[data-module="edgelight"] {
   }
 }
 
-/* Opened, the bar and the card below read as one piece of black. */
+/* Opened, the bar and the card below read as one piece of black. Keep the
+   same 12px side padding as the panel, so the artwork, the title and the
+   tiles below share one left and right guide line. */
 .notch-root.expanded .notch-bar {
   justify-content: flex-start;
-  padding: 0 14px;
+  padding: 0 12px;
   border-radius: 0;
   background: var(--island);
   box-shadow: none;

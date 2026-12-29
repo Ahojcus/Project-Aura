@@ -156,8 +156,90 @@ pub(crate) fn show_settings(app: &AppHandle) {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+        force_settings_foreground(&w);
         raise_settings_above_stage(app);
     }
+}
+
+/// Bring the Settings panel to the foreground even when another app (often a
+/// fullscreen game) owns the foreground. Windows' foreground lock ignores a
+/// plain `set_focus()` from a hotkey or tray handler, so the settings hotkey
+/// did nothing while the panel was already open behind another window. Join
+/// the foreground thread's input queue and lift the window to the topmost band
+/// for the focus hand-off. The band stays on because a fullscreen game pulls
+/// the foreground back within a second or two and would bury the panel again;
+/// `settings_release_foreground` drops it when the panel hides or loses focus
+/// to a normal window.
+#[cfg(windows)]
+fn force_settings_foreground(window: &tauri::WebviewWindow) {
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, IsIconic,
+        SetForegroundWindow, SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_SHOWWINDOW, SW_RESTORE, SW_SHOW,
+    };
+    let Some(hwnd) = hwnd_of(window) else { return };
+    unsafe {
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        } else {
+            let _ = ShowWindow(hwnd, SW_SHOW);
+        }
+        let fg_thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let this_thread = GetCurrentThreadId();
+        let attached = fg_thread != 0
+            && fg_thread != this_thread
+            && AttachThreadInput(this_thread, fg_thread, true).as_bool();
+        let _ = SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+        );
+        let _ = BringWindowToTop(hwnd);
+        let _ = SetForegroundWindow(hwnd);
+        if attached {
+            let _ = AttachThreadInput(this_thread, fg_thread, false);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn force_settings_foreground(_window: &tauri::WebviewWindow) {}
+
+/// Drop the temporary topmost band that `force_settings_foreground` gives the
+/// Settings panel. Called when the panel hides, or when it loses focus to a
+/// window that is not fullscreen. A lyrics stage keeps it above instead (see
+/// `SETTINGS_ABOVE_STAGE`).
+pub fn settings_release_foreground(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        if SETTINGS_ABOVE_STAGE.load(Ordering::Relaxed) {
+            return;
+        }
+        let Some(w) = app.get_webview_window("settings") else { return };
+        let Some(hwnd) = hwnd_of(&w) else { return };
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, HWND_NOTOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
+            SWP_NOSIZE,
+        };
+        let _ = unsafe {
+            SetWindowPos(
+                hwnd,
+                HWND_NOTOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+            )
+        };
+    }
+    #[cfg(not(windows))]
+    let _ = app;
 }
 
 /// Whether the Settings panel has been lifted into the topmost band because a
@@ -1152,8 +1234,38 @@ pub fn enforce_edge_geometry(app: &AppHandle) {
     use windows::core::w;
     use windows::Win32::Foundation::RECT;
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GetWindowRect, IsWindowVisible, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE,
+        FindWindowW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
+        SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, WS_EX_TOPMOST,
     };
+    // The settings hotkey lifts the panel into the topmost band so a fullscreen
+    // game cannot pull the foreground back and bury it. Keep that band only
+    // while the panel is focused or a fullscreen app owns the foreground; once
+    // the user is on a normal window, return the panel to the normal band so it
+    // does not float above everything for good. (A focus event alone cannot do
+    // this: the panel already lost focus to the game before the user moved on.)
+    static SETTINGS_NORMAL_TICKS: std::sync::atomic::AtomicU32 =
+        std::sync::atomic::AtomicU32::new(0);
+    if let Some(settings) = app.get_webview_window("settings") {
+        if matches!(settings.is_visible(), Ok(true)) {
+            if let Some(hwnd) = hwnd_of(&settings) {
+                let fg = unsafe { GetForegroundWindow() };
+                let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+                let held = fg == hwnd || crate::monit::foreground_is_fullscreen();
+                if ex & WS_EX_TOPMOST.0 != 0 && !held {
+                    // A focus hand-off passes through a moment with no foreground
+                    // window, and a fullscreen app pulls the foreground back
+                    // within a second. Release only after the foreground has
+                    // stayed on a normal window for three ticks (~600 ms).
+                    if SETTINGS_NORMAL_TICKS.fetch_add(1, Ordering::Relaxed) >= 2 {
+                        SETTINGS_NORMAL_TICKS.store(0, Ordering::Relaxed);
+                        settings_release_foreground(app);
+                    }
+                } else {
+                    SETTINGS_NORMAL_TICKS.store(0, Ordering::Relaxed);
+                }
+            }
+        }
+    }
     static DRIFT: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, u8>>> =
         std::sync::OnceLock::new();
     let drift = DRIFT.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
