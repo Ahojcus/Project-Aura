@@ -12,6 +12,7 @@ import {
 } from "../../lib/bridge";
 import { useDisplaysVersion, useFullscreen } from "../../lib/runtime";
 import { useTranslateDom } from "../../lib/useTranslateDom";
+import { translate } from "../../lib/i18n";
 
 interface PowerStatus {
   percent: number | null;
@@ -448,7 +449,9 @@ export function StatusbarApp() {
   const tempTitle =
     tempC == null
       ? undefined
-      : `${sys?.cpuTempC != null ? "CPU" : "GPU"} temperature ${Math.round(tempC)} °C`;
+      : translate(language, `${sys?.cpuTempC != null ? "CPU" : "GPU"} temperature {temp} °C`, {
+          temp: Math.round(tempC),
+        });
   const weatherTemp = weather
     ? Math.round(bar.weatherUnit === "f" ? (weather.tempC * 9) / 5 + 32 : weather.tempC)
     : null;
@@ -560,7 +563,7 @@ export function StatusbarApp() {
             >
               <span className="sb-label">VOL</span>
               <span className="sb-num w6">
-                {volume.muted ? "MUTE" : `${Math.round(volume.volume * 100)}%`}
+                {volume.muted ? translate(language, "MUTE") : `${Math.round(volume.volume * 100)}%`}
               </span>
             </span>
           )}
@@ -638,10 +641,10 @@ export function StatusbarApp() {
           {bar.chips.media && media?.title && (
             <button
               className="sb-chip"
-              title={`${media.title} — ${media.artist} (${playing ? "pause" : "play"})`}
+              title={`${media.title} — ${media.artist} (${translate(language, playing ? "Pause" : "Play").toLowerCase()})`}
               onClick={() => void invoke("toggle_media_playback")}
             >
-              <span className="sb-label sb-action">{playing ? "Pause" : "Play"}</span>
+              <span className="sb-label sb-action">{translate(language, playing ? "Pause" : "Play")}</span>
               <span className="sb-track sb-song">{media.title}</span>
               {/* The column stays even when the player reports no duration yet,
                   so a track change cannot resize the chip. */}

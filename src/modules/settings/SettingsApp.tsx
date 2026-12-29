@@ -16,6 +16,7 @@ import {
 } from "../../store/settings";
 import { hasTauri, invoke, type MonitorInfo } from "../../lib/bridge";
 import { useTranslateDom } from "../../lib/useTranslateDom";
+import { translate } from "../../lib/i18n";
 
 type SectionKey =
   | "general"
@@ -1070,10 +1071,10 @@ function GeneralSettings({
                 checked={settings.modules[key]}
                 onChange={(v) => update({ modules: { [key]: v } })}
               />
-              <button onClick={() => moveModule(key, -1)} title="Move up" aria-label={`Move ${MODULE_LABELS[key]} up`}>
+              <button onClick={() => moveModule(key, -1)} title="Move up" aria-label={translate(settings.language, "Move {label} up", { label: MODULE_LABELS[key] })}>
                 ↑
               </button>
-              <button onClick={() => moveModule(key, 1)} title="Move down" aria-label={`Move ${MODULE_LABELS[key]} down`}>
+              <button onClick={() => moveModule(key, 1)} title="Move down" aria-label={translate(settings.language, "Move {label} down", { label: MODULE_LABELS[key] })}>
                 ↓
               </button>
             </div>
@@ -1611,14 +1612,14 @@ function NotchSettings({
               <button
                 onClick={() => moveWidget(key, -1)}
                 title="Move up"
-                aria-label={`Move ${NOTCH_MODULE_INFO[key].title} up`}
+                aria-label={translate(settings.language, "Move {label} up", { label: NOTCH_MODULE_INFO[key].title })}
               >
                 ↑
               </button>
               <button
                 onClick={() => moveWidget(key, 1)}
                 title="Move down"
-                aria-label={`Move ${NOTCH_MODULE_INFO[key].title} down`}
+                aria-label={translate(settings.language, "Move {label} down", { label: NOTCH_MODULE_INFO[key].title })}
               >
                 ↓
               </button>

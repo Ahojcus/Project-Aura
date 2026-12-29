@@ -32,6 +32,7 @@ import { dragHandle } from "../../lib/drag";
 import { NOTCH_WIDGET_GLYPH, NotchGlyph } from "../../lib/notchGlyphs";
 import { useDisplaysVersion, useFullscreen } from "../../lib/runtime";
 import { useTranslateDom } from "../../lib/useTranslateDom";
+import { translate } from "../../lib/i18n";
 
 interface TimerState {
   running: boolean;
@@ -187,7 +188,7 @@ async function resolveWeatherPlace(location: string, language: "en" | "cs", sign
   const typed = location.trim();
   const coords = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(typed);
   if (coords) {
-    return { lat: Number(coords[1]), lon: Number(coords[2]), city: "Pinned location" };
+    return { lat: Number(coords[1]), lon: Number(coords[2]), city: translate(language, "Pinned location") };
   }
   if (typed) {
     const geo = await fetchJson<{
@@ -197,7 +198,7 @@ async function resolveWeatherPlace(location: string, language: "en" | "cs", sign
       signal,
     );
     const hit = geo.results?.[0];
-    if (!hit) throw new Error(`No weather location named “${typed}”`);
+    if (!hit) throw new Error(translate(language, "No weather location named “{typed}”", { typed }));
     return { lat: hit.latitude, lon: hit.longitude, city: hit.name };
   }
   // Several public IP-location providers are raced in sequence. Individual
@@ -210,8 +211,8 @@ async function resolveWeatherPlace(location: string, language: "en" | "cs", sign
         latitude?: number;
         longitude?: number;
       }>("https://geolocation-db.com/json/", signal);
-      if (ip.latitude == null || ip.longitude == null) throw new Error("No coordinates");
-      return { lat: ip.latitude, lon: ip.longitude, city: ip.city || "My location" };
+      if (ip.latitude == null || ip.longitude == null) throw new Error(translate(language, "No coordinates"));
+      return { lat: ip.latitude, lon: ip.longitude, city: ip.city || translate(language, "My location") };
     },
     async () => {
       const ip = await fetchJson<{
@@ -219,14 +220,14 @@ async function resolveWeatherPlace(location: string, language: "en" | "cs", sign
         latitude?: number;
         longitude?: number;
       }>("https://ipapi.co/json/", signal);
-      if (ip.latitude == null || ip.longitude == null) throw new Error("No coordinates");
-      return { lat: ip.latitude, lon: ip.longitude, city: ip.city || "My location" };
+      if (ip.latitude == null || ip.longitude == null) throw new Error(translate(language, "No coordinates"));
+      return { lat: ip.latitude, lon: ip.longitude, city: ip.city || translate(language, "My location") };
     },
     async () => {
       const ip = await fetchJson<{ city?: string; loc?: string }>("https://ipinfo.io/json", signal);
       const [lat, lon] = (ip.loc ?? "").split(",").map(Number);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error("No coordinates");
-      return { lat, lon, city: ip.city || "My location" };
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error(translate(language, "No coordinates"));
+      return { lat, lon, city: ip.city || translate(language, "My location") };
     },
   ];
   let lastError: unknown = null;
@@ -239,7 +240,9 @@ async function resolveWeatherPlace(location: string, language: "en" | "cs", sign
     }
   }
   throw new Error(
-    `Could not detect a location${lastError instanceof Error ? `: ${lastError.message}` : ""}. Set one in Settings → Smart Notch.`,
+    translate(language, "Could not detect a location: {error}. Set one in Settings → Smart Notch.", {
+      error: lastError instanceof Error ? lastError.message : "",
+    }),
   );
 }
 
@@ -829,12 +832,12 @@ export function NotchApp() {
         {notch.collapsed.showMedia && media?.title ? (
           <button
             className="notch-now"
-            aria-label={`Now playing ${media.title}${media.artist ? ` by ${media.artist}` : ""}`}
+            aria-label={`${translate(language, "Now playing {title}", { title: media.title })}${media.artist ? ` ${translate(language, "by")} ${media.artist}` : ""}`}
             onClick={() => openTab("media")}
           >
             <span className="notch-now-title">{media.title}</span>
             <span className="notch-now-artist">
-              {media.artist || (mediaPlaying ? "Playing" : "Paused")}
+              {media.artist || translate(language, mediaPlaying ? "Playing" : "Paused")}
             </span>
           </button>
         ) : (
@@ -848,13 +851,13 @@ export function NotchApp() {
         <span className="notch-metrics">
           {notch.collapsed.showTimer && timer.totalMs > 0 && (
             <button className="notch-chip" title="Focus timer" onClick={() => openTab("timer")}>
-              {timer.finished ? "done" : formatTime(timer.leftMs)}
+              {timer.finished ? translate(language, "Done").toLowerCase() : formatTime(timer.leftMs)}
             </button>
           )}
           {notch.collapsed.showMem && (
             <button
               className="notch-chip"
-              title={`Memory ${memPct.toFixed(0)}% — open monitors`}
+              title={translate(language, "Memory {pct}% — open monitors", { pct: memPct.toFixed(0) })}
               onClick={() => openTab("monitors")}
             >
               RAM {memPct.toFixed(0)}%
@@ -1060,7 +1063,7 @@ export function NotchApp() {
           <div className="notch-section">
             <span className="notch-title">Focus timer</span>
             <div className="notch-timer-row">
-              <span>{timer.finished ? "Done" : timer.totalMs > 0 ? formatTime(timer.leftMs) : "Ready"}</span>
+              <span>{timer.finished ? translate(language, "Done") : timer.totalMs > 0 ? formatTime(timer.leftMs) : translate(language, "Ready")}</span>
               {timerPresets.map((m) => (
                 <button key={m} onClick={() => startTimer(m)}>
                   {m}m
@@ -1069,7 +1072,7 @@ export function NotchApp() {
             </div>
             <div className="notch-timer-row">
               <button onClick={toggleTimer} disabled={timer.totalMs === 0 || timer.finished}>
-                {timer.running ? "Pause" : "Resume"}
+                {translate(language, timer.running ? "Pause" : "Resume")}
               </button>
               <button onClick={() => extendTimer(5)} disabled={timer.totalMs === 0 || timer.finished}>
                 +5m
@@ -1160,6 +1163,7 @@ function RunWidget({
   onClose: () => void;
   onRescan: () => void;
 }) {
+  const language = useSettings((s) => s.settings.language);
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
   const q = query.trim().toLowerCase();
@@ -1178,7 +1182,9 @@ function RunWidget({
     if (typed) {
       const looksLikeTarget = typed.includes(".") || typed.includes("://") || /^[a-z]:\\/i.test(typed);
       hits.push({
-        name: looksLikeTarget ? `Open ${typed}` : `Search the web for "${typed}"`,
+        name: looksLikeTarget
+        ? translate(language, "Open {typed}", { typed })
+        : translate(language, 'Search the web for "{typed}"', { typed }),
         target: typed,
       });
     }
@@ -1250,6 +1256,7 @@ function MediaWidget({
   playing: boolean;
   progress: number | null;
 }) {
+  const language = useSettings((s) => s.settings.language);
   if (!media?.title) {
     return (
       <div className="notch-section">
@@ -1276,7 +1283,7 @@ function MediaWidget({
         </div>
         <div className="notch-media-copy">
           <strong className="notch-media-title">{media.title}</strong>
-          <span className="notch-media-artist">{media.artist || "Unknown artist"}</span>
+          <span className="notch-media-artist">{media.artist || translate(language, "Unknown artist")}</span>
         </div>
         <div className="notch-media-transport">
           <button
@@ -1289,8 +1296,8 @@ function MediaWidget({
           <button
             className="primary"
             onClick={() => void invoke("toggle_media_playback")}
-            title={playing ? "Pause" : "Play"}
-            aria-label={playing ? "Pause" : "Play"}
+            title={translate(language, playing ? "Pause" : "Play")}
+            aria-label={translate(language, playing ? "Pause" : "Play")}
           >
             <NotchGlyph icon={playing ? "pause" : "play"} size={24} />
           </button>
@@ -1315,6 +1322,7 @@ function MediaWidget({
 }
 
 function MusicLightsWidget({ media, playing }: { media: MediaInfo | null; playing: boolean }) {
+  const language = useSettings((s) => s.settings.language);
   return (
     <div className="notch-section">
       <span className="notch-title">Music lights</span>
@@ -1340,7 +1348,7 @@ function MusicLightsWidget({ media, playing }: { media: MediaInfo | null; playin
           <strong>{media?.title || "Nothing playing"}</strong>
           <span>
             {media?.title
-              ? `${playing ? "Playing" : "Paused"}${media.artist ? ` · ${media.artist}` : ""}`
+              ? `${translate(language, playing ? "Playing" : "Paused")}${media.artist ? ` · ${media.artist}` : ""}`
               : "Play something to wake the lights."}
           </span>
         </div>
@@ -1358,6 +1366,7 @@ function VolumeMixerWidget({
   onVolume: (id: string, volume: number) => void;
   onMute: (id: string, muted: boolean) => void;
 }) {
+  const language = useSettings((s) => s.settings.language);
   return (
     <div className="notch-section">
       <span className="notch-title">Volume mixer</span>
@@ -1371,10 +1380,10 @@ function VolumeMixerWidget({
               </span>
               <button
                 className={session.muted ? "active" : ""}
-                title={session.muted ? "Unmute" : "Mute"}
+                title={translate(language, session.muted ? "Unmute" : "Mute")}
                 onClick={() => onMute(session.id, !session.muted)}
               >
-                {session.muted ? "Muted" : "Mute"}
+                {translate(language, session.muted ? "Muted" : "Mute")}
               </button>
               <span className="notch-volume-value">{Math.round(session.volume * 100)}%</span>
             </div>
@@ -1409,6 +1418,7 @@ function ShelfWidget({
   onRemove: (id: string) => void;
   onOpen: (item: ShelfItem) => void;
 }) {
+  const language = useSettings((s) => s.settings.language);
   const [draft, setDraft] = useState("");
   return (
     <div className={`notch-section notch-shelf${dragging ? " is-dragging" : ""}`}>
@@ -1421,7 +1431,7 @@ function ShelfWidget({
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => e.preventDefault()}
       >
-        <strong>{dragging ? "Release to park it" : "Drop files here"}</strong>
+        <strong>{translate(language, dragging ? "Release to park it" : "Drop files here")}</strong>
         <span>Files open from here; text snippets copy with one click.</span>
       </div>
       <form
@@ -1498,6 +1508,7 @@ function DownloadsWidget({ downloads }: { downloads: DownloadInfo[] }) {
 }
 
 function CloakWidget({ active, onToggle }: { active: boolean; onToggle: () => void }) {
+  const language = useSettings((s) => s.settings.language);
   return (
     <div className="notch-section">
       <span className="notch-title">Invisibility cloak</span>
@@ -1507,13 +1518,14 @@ function CloakWidget({ active, onToggle }: { active: boolean; onToggle: () => vo
           : "Hide your desktop overlays for a clean screen while presenting or recording."}
       </span>
       <button className={active ? "notch-action active" : "notch-action"} onClick={onToggle}>
-        {active ? "Exit cloak" : "Enter cloak"}
+        {translate(language, active ? "Exit cloak" : "Enter cloak")}
       </button>
     </div>
   );
 }
 
 function EdgeLightWidget({ active, onToggle }: { active: boolean; onToggle: () => void }) {
+  const language = useSettings((s) => s.settings.language);
   return (
     <div className="notch-section">
       <span className="notch-title">Edge light</span>
@@ -1521,7 +1533,7 @@ function EdgeLightWidget({ active, onToggle }: { active: boolean; onToggle: () =
         A soft animated glow around the screen edge — useful as a video-call light and a focus cue.
       </span>
       <button className={active ? "notch-action active" : "notch-action"} onClick={onToggle}>
-        {active ? "Turn edge light off" : "Turn edge light on"}
+        {translate(language, active ? "Turn edge light off" : "Turn edge light on")}
       </button>
     </div>
   );

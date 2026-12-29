@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { moduleBackground, moduleFontStyle, useModuleWindow, useSettings } from "../../store/settings";
 import { useTranslateDom } from "../../lib/useTranslateDom";
+import { translate } from "../../lib/i18n";
 import { dragHandle } from "../../lib/drag";
 import { useHitRegion } from "../../lib/hitRegion";
 
@@ -81,7 +82,7 @@ export function ClockModule() {
     };
     return (
       <div className="clock-root" style={bgStyle} {...drag}>
-        <svg width="160" height="160" viewBox="0 0 160 160" role="img" aria-label={`Analog clock ${time}`}>
+        <svg width="160" height="160" viewBox="0 0 160 160" role="img" aria-label={translate(language, "Analog clock {time}", { time })}>
           <circle cx="80" cy="80" r="74" fill="none" stroke="currentColor" strokeWidth="1" />
           {Array.from({ length: 12 }).map((_, i) => {
             const rad = ((i * 30 - 90) * Math.PI) / 180;

@@ -9,6 +9,7 @@ import {
 import { dragHandle } from "../../lib/drag";
 import { useHitRegion } from "../../lib/hitRegion";
 import { useTranslateDom } from "../../lib/useTranslateDom";
+import { translate } from "../../lib/i18n";
 import { hasTauri, invoke, type MediaInfo } from "../../lib/bridge";
 import { listen } from "@tauri-apps/api/event";
 
@@ -847,19 +848,19 @@ export function LyricsModule() {
 
   let body: React.ReactNode;
   if (!track) {
-    body = note("Nothing playing. Start a song in Spotify or any media player.");
+    body = note(translate(language, "Nothing playing. Start a song in Spotify or any media player."));
   } else if (loading) {
-    body = note("Looking up lyrics…", "♪", true);
+    body = note(translate(language, "Looking up lyrics…"), "♪", true);
   } else if (lines === null) {
     body = temporary
-      ? note("Lyrics unavailable right now. Retrying…")
+      ? note(translate(language, "Lyrics unavailable right now. Retrying…"))
       : note(
           <>
-            No lyrics found for <strong>{track.title}</strong>.
+            {translate(language, "No lyrics found for")} <strong>{track.title}</strong>.
           </>,
         );
   } else if (lines.length === 0) {
-    body = note("Instrumental track.");
+    body = note(translate(language, "Instrumental track."));
   } else {
     body = (
       // Each row keeps its slot, so a new line never rerolls the whole sheet:

@@ -204,15 +204,53 @@ export const translations: Record<string, string> = {
   "Nothing playing. Start a song in Spotify or any media player.": "Nic nehraje. Spusťte skladbu ve Spotify nebo jiném přehrávači.",
   "Release to park it": "Pusťte pro uložení",
   "Drop files here": "Sem přetáhněte soubory",
+  "Move {label} up": "Přesunout {label} nahoru",
+  "Move {label} down": "Přesunout {label} dolů",
+  "Analog clock {time}": "Analogové hodiny {time}",
+  "MUTE": "ZTLUMENO",
+  "Nothing here.": "Zde nic není.",
+  "{open} open · {done} done": "{open} otevřených · {done} hotových",
+  "Clear {count} done": "Smazat {count} hotových",
+  "No tasks match “{query}”.": "Žádné úkoly neodpovídají “{query}”.",
+  "Mark done": "Označit hotovo",
+  "Mark undone": "Označit nehotovo",
+  "overdue": "po termínu",
+  "All categories": "Všechny kategorie",
+  "Unknown artist": "Neznámý interpret",
+  "Unmute": "Zapnout zvuk",
+  "Turn edge light off": "Vypnout okrajové světlo",
+  "Turn edge light on": "Zapnout okrajové světlo",
+  "Enter cloak": "Vstoupit do pláště",
+  "Exit cloak": "Vystoupit z pláště",
+  "Memory {pct}% — open monitors": "Paměť {pct}% — otevřít monitory",
+  "Remove {name}": "Odebrat {name}",
+  "Open {typed}": "Otevřít {typed}",
+  "Search the web for \"{typed}\"": "Hledat na webu \"{typed}\"",
+  "CPU temperature {temp} °C": "Teplota CPU {temp} °C",
+  "GPU temperature {temp} °C": "Teplota GPU {temp} °C",
+  "No weather location named “{typed}”": "Nebylo nalezeno místo počasí s názvem “{typed}”",
+  "by": "od",
+  "Now playing {title}": "Nyní hraje {title}",
+  "Pinned location": "Připnutá poloha",
+  "My location": "Moje poloha",
+  "No coordinates": "Žádné souřadnice",
+  "done": "hotovo",
 };
 
-export function translate(language: Language, value: string): string {
-  if (language === "en") return value;
+export function translate(language: Language, value: string, params?: Record<string, string | number>): string {
+  const interpolate = (text: string) => {
+    if (!params) return text;
+    return Object.entries(params).reduce(
+      (result, [key, val]) => result.replace(new RegExp(`\\{${key}\\}`, "g"), String(val)),
+      text,
+    );
+  };
+  if (language === "en") return interpolate(value);
   const trimmed = value.trim();
   const translated = translations[trimmed];
-  if (!translated) return value;
+  if (!translated) return interpolate(value);
   // Preserve leading/trailing whitespace from the original node.
-  return value.replace(trimmed, translated);
+  return interpolate(value.replace(trimmed, translated));
 }
 
 const TRANSLATABLE_ATTRS = ["placeholder", "title", "aria-label", "alt"];
