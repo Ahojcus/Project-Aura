@@ -41,6 +41,14 @@ fn main() {
         .manage(clipboard_state)
         .manage(bluetooth_state)
         .manage(apps_state)
+        // Register first: a second launch exits here and hands off to the
+        // running instance, which opens its settings panel instead of
+        // building a second overlay.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|arg| arg == "--autostart") {
+                commands::show_settings(app);
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
